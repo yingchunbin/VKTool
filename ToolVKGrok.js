@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const BUILD='20261203-game031-v150',ID='vkt2',g=window.game;
+const BUILD='20261203-game031-v153',ID='vkt2',g=window.game;
 if(!g?.state?.run||!g?.env?.content?.encounters||!g?.env?.world){alert('Game chưa sẵn sàng. Hãy vào một kiếp rồi chạy lại.');return}
 try{window.__VKT2__?.destroy?.()}catch{}
 document.getElementById(ID)?.remove();document.getElementById(ID+'-style')?.remove();document.getElementById(ID+'-fab')?.remove();
@@ -1247,7 +1247,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     const pk=l=>l.map(m=>({m,key:m.item+':'+m.x+','+m.y+','+m.xoay}));
     const cellsOf=m=>(cand[m.item]||[]).find(q=>q.m.x===m.x&&q.m.y===m.y&&q.m.xoay===m.xoay)?.cells||[];
     const trialOf=(keep,cd)=>[...keep.filter(m=>!cellsOf(m).some(x=>cd.cells.includes(x))),{...cd.m}];
-    const samples=iters>=1500?40:30,t0=workNow(),budget=iters>=1500?20000:iters>=800?10000:6000,late=()=>workNow()-t0>budget;let rr=13;
+    const samples=iters>=1500?40:30,t0=workNow(),budget=iters>=1500?20000:iters>=800?10000:6000,late=()=>workNow()-t0>budget;let rr=13;const pr=()=>.95+.03*Math.min(1,(workNow()-t0)/budget);
     const rnd=()=>{rr=(rr*16807)%2147483647;return rr/2147483647};
     let cur=A(manh).slice(),curS=ev(pk(cur)).s,curQ=evq(pk(cur)).s;
     for(let round=0;round<3&&!S.abort;round++){
@@ -1256,12 +1256,12 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       let k=0;
       for(const id of ids){
         const arr=cand[id];
-        for(let t=0;t<Math.min(samples,arr.length);t++){const cd=t<samples/2?arr[Math.floor(t*arr.length/(samples/2))]:arr[Math.floor(rnd()*arr.length)],tr=trialOf(cur,cd);offer(evq(pk(tr)).s,tr);await yieldIf(null,0)}
+        for(let t=0;t<Math.min(samples,arr.length);t++){const cd=t<samples/2?arr[Math.floor(t*arr.length/(samples/2))]:arr[Math.floor(rnd()*arr.length)],tr=trialOf(cur,cd);offer(evq(pk(tr)).s,tr);await yieldIf(onProg,pr(),'Đánh bóng');if(late())break}
         if(++k%12===0){if(S.abort||late())break}
       }
       for(let i=0;i<cur.length&&!S.abort;i++){
         const keep=cur.filter((_,j)=>j!==i),arr=cand[cur[i].item]||[];
-        for(let t=0;t<arr.length;t++){const cd=arr[t],tr=trialOf(keep,cd);offer(evq(pk(tr)).s,tr);await yieldIf(null,0)}
+        for(let t=0;t<arr.length;t++){const cd=arr[t],tr=trialOf(keep,cd);offer(evq(pk(tr)).s,tr);await yieldIf(onProg,pr(),'Đánh bóng');if(late())break}
         if(late())break;
       }
       let bestT=null,bestS=curS+1e-6;
@@ -1282,7 +1282,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     const sets=[...c0.itemSets.values()].map(st=>({st,own:A(st.mon).filter(id=>cand[id]&&cand[id].length)})).filter(x=>x.own.length>=2).sort((a,b)=>b.own.length-a.own.length);
     if(!sets.length)return manh;
     const samples=iters>=1500?36:24,t0=workNow(),budget=iters>=1500?14000:iters>=800?8000:5000,late=()=>workNow()-t0>budget;
-    let rr=29;const rnd=()=>{rr=(rr*16807)%2147483647;return rr/2147483647};
+    let rr=29;const pr=()=>.96+.02*Math.min(1,(workNow()-t0)/budget);const rnd=()=>{rr=(rr*16807)%2147483647;return rr/2147483647};
     let cur=A(manh).slice(),curS=ev(pk(cur)).s;
     for(const {st,own} of sets){
       if(S.abort||late())break;
@@ -1299,7 +1299,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
           for(let t=0;t<Math.min(samples,arr.length);t++){
             const cd=t<samples/2?arr[Math.floor(t*arr.length/(samples/2))]:arr[Math.floor(rnd()*arr.length)];
             const tr=trialOf(trial,cd),q=evq(pk(tr)).s;if(q>bq){bq=q;bt=tr}
-            await yieldIf(null,0);
+            await yieldIf(onProg,pr(),'Ghép bộ đồ');if(late())break;
           }
           if(!bt)continue;trial=bt;placed=trial.filter(m=>own.includes(m.item)).length;
           if(placed>=2)marks.push(trial.slice());
@@ -3792,6 +3792,62 @@ const effectOf=(it,key)=>{for(const d of A(it.dung))if(d&&typeof d==='object'&&k
 const ownedText=id=>inBag(id)>0?`<b class="ok">Có ${F(inBag(id))}</b>`:'<span class="sub">Chưa có</span>';
 const pillRow=(it,extra)=>`<div class="row"><span><b>${E(T(it.ten))}</b>${extra?` · ${E(extra)}`:''}${it.gia?` <small>(giá ${F(it.gia)})</small>`:''}</span>${ownedText(it.id)}</div>`;
 function coreContext(){const K=BuildEngine.core,r=structuredClone(run()),meta=structuredClone(g.state.meta||{}),rng=new K.fn(r.rng),cache=new Map();r.rngKeys??={};return{...g.env,run:r,meta,rng,enc:r.active,noticeLines:[],rngFor(key){let x=cache.get(key);if(!x){const seed=Object.hasOwn(r.rngKeys,key)?r.rngKeys[key]:undefined;x=seed===undefined?K.fn.fromSeed(`${r.seed}|rng|${key}`):new K.fn(seed);cache.set(key,x)}return x}}}
+/* ───────── Cơ duyên phá bình cảnh ─────────
+   Game: mọi mốc tiểu cảnh (từ Trúc Cơ) và Luyện Khí Đại viên mãn đều có bình cảnh = hdn[cảnh]×tu vi tiểu cảnh (cdn cho Đại viên mãn Luyện Khí).
+   Tu vi dư khi đã đầy dồn vào bình cảnh ×0,1 (bế quan cũng lấp dần); đan phá chướng / lựa chọn "co_duyen_binh_canh" trong sự kiện cộng thẳng L9t[cảnh]×giá trị của bình cảnh.
+   Sự kiện trên bản đồ chọn theo loại nơi (tags.noi ~ id/nhóm của loại nơi), địa hình, cấp nền, quốc gia…, cảnh giới; khi đang ở ngưỡng bình cảnh sự kiện co_duyen được ×3 trọng số (CO_DUYEN_WEIGHT_AT_GATE), co_duyen/ky_van ×0,6. */
+const BC_HDN=[0,0,.15,.1,.1,.1],BC_CDN=[0,.5,0,0,0,0],BC_L9T=[0,.3,.3,.2,.15,.1];
+let _bcEvCache=null;
+function bcEvents(cg){
+  const key=run().seed+'|'+cg+'|'+C.encounters.size;
+  if(_bcEvCache&&_bcEvCache.key===key)return _bcEvCache.list;
+  const list=[];
+  const find=(o,res)=>{if(Array.isArray(o)){for(const x of o)find(x,res);return}if(o&&typeof o==='object'){if('co_duyen_binh_canh' in o){const v=Number(o.co_duyen_binh_canh);if(Number.isFinite(v))res.push(v)}for(const k in o)find(o[k],res)}};
+  for(const e of C.encounters.values()){
+    if(!e||e.bien_co||!(e.weight??1)||e.qua_cua||e.nhan_mach||e.treo_thuong||e.phu_de!==undefined||e.noi_con!==undefined)continue;
+    const t=e.tags||{};if(t.dac_trung||t.khong_dac_trung)continue;
+    if(t.canh_gioi&&(cg<t.canh_gioi[0]||cg>t.canh_gioi[1]))continue;
+    let best=0,check=false;
+    for(const ch of A(e.choices)){
+      const gate=ch?.hien_khi?.o_binh_canh;if(typeof gate==='number'&&gate!==cg)continue;
+      const vals=[];find(ch,vals);if(!vals.length)continue;
+      const v=Math.max(...vals);if(v>best){best=v;check=!!ch.check}
+    }
+    list.push({id:e.id,ten:T(String(e.ten||e.id)).replace(/\{[^}]*\}/g,'…'),w:(e.weight??1),t,bc:best,check,cd:A(t.tinh_chat).includes('co_duyen'),kv:A(t.tinh_chat).includes('ky_van'),mb:!!e.mat_bi,lim:e.limits||null,rq:e.requires||null});
+  }
+  _bcEvCache={key,list};return list;
+}
+function bcSpots(cg,atGate,max=8){
+  const evs=bcEvents(cg),r=run(),hist=r.history||{},nam=+r.nam||0;
+  if(!evs.some(e=>e.bc>0))return{spots:[],events:0};
+  const ok=evs.filter(e=>{const h=hist[e.id];if(e.lim){if(e.lim.moi_run!==undefined&&(h?.lan||0)>=e.lim.moi_run)return false;if(e.lim.hoi_chieu_nam!==undefined&&h&&nam-h.namCuoi<e.lim.hoi_chieu_nam)return false}
+    const nf=e.rq&&e.rq.not_flag;if(typeof nf==='string'&&r.flags?.[nf])return false;return true});
+  const gate=atGate?3:1,loaiDef=noiByLoai(),spots=[];
+  for(const pl of A(mapBase().list)){
+    const i=info(pl.id);if(!i)continue;const def=loaiDef.get(pl.loai);if(!def)continue;
+    const idn=String(def.id||'').replace(/^noi\./,''),dh=A(i.diaHinh),tl=A(i.theLuc);
+    let W=0,B=0,Bg=0;const hit=[];
+    for(const e of ok){
+      const t=e.t;
+      if(t.noi&&!(t.noi.includes('moi_noi')||t.noi.includes(idn)||(def.nhom&&t.noi.includes(def.nhom))))continue;
+      if(t.cap_nen&&(i.capNen<t.cap_nen[0]||i.capNen>t.cap_nen[1]))continue;
+      if(t.dia_hinh&&!t.dia_hinh.some(x=>dh.includes(x)))continue;
+      if(t.the_luc&&!t.the_luc.some(x=>tl.includes(x)))continue;
+      if(t.quoc_gia&&!(i.quocGia&&t.quoc_gia.includes(i.quocGia)))continue;
+      if(t.toc_yeu&&!(i.tocYeu&&t.toc_yeu.includes(i.tocYeu)))continue;
+      if(t.phe&&!t.phe.includes(i.phe??'chinh'))continue;
+      const w=e.w*(e.cd?gate:1)*((e.cd||e.kv)?0.6:1)*(e.mb?3:1);
+      W+=w;if(e.bc>0){B+=w;Bg+=w*e.bc*BC_L9T[cg];hit.push({ten:e.ten,gain:e.bc*BC_L9T[cg],check:e.check,w})}
+    }
+    if(W>0&&B>0)spots.push({id:pl.id,ten:pl.ten,loai:pl.loai,pct:B/W,exp:Bg/W,hit:hit.sort((a,b)=>b.w-a.w)});
+  }
+  spots.sort((a,b)=>b.exp-a.exp);
+  const top=spots.slice(0,40);
+  for(const s of top){s.tv=travelTo(s.id);s.mi=milesTo(s.id)}
+  const here=run().viTri;
+  top.sort((a,b)=>(b.exp/(0.15+(N(b.tv)?b.tv:3)))-(a.exp/(0.15+(N(a.tv)?a.tv:3))));
+  return{spots:top.slice(0,max),events:ok.filter(e=>e.bc>0).length,here};
+}
 let btToken=0;
 VIEWS.breakthrough=()=>{
   const tok=++btToken,nv=me(),cg=+nv.canhGioi||0,tc=+nv.tieuCanhGioi||0;
@@ -3842,6 +3898,27 @@ VIEWS.breakthrough=()=>{
     /* 2. bình cảnh */
     if(!top&&!done){const barrier=itemsOf('pha_binh_canh',it=>effectOf(it,'pha_binh_canh')?.canh_gioi===cg),other=itemsOf('pha_binh_canh',it=>effectOf(it,'pha_binh_canh')?.canh_gioi!==cg);
       out.push(`<h3>${grpIco('tu_luyen',20)}Bình cảnh trong tiểu cảnh</h3><div class="panel"><div class="sub">Tu vi đầy một tiểu cảnh thì phần dư dồn vào bình cảnh; chưa tích đủ thì chưa lên được. Đan phá chướng chỉ dùng được khi đã chạm bình cảnh${nv.binhCanh>0?` — bạn đang tích <b>${F(nv.binhCanh)}</b>`:''}. Game cũng tự dùng đan đã chuẩn bị khi chạm bình cảnh.</div>${grp(`Đan hợp ${REALMS[cg]}`,barrier,it=>itemCard(it),'Cảnh giới này không có đan phá chướng riêng.')}<details><summary class="sub">Đan phá chướng của cảnh giới khác (${other.length})</summary>${other.map(it=>itemCard(it,`cho ${REALMS[effectOf(it,'pha_binh_canh')?.canh_gioi]}`)).join('')}</details></div>`)}
+    /* 2b. cơ duyên phá bình cảnh */
+    try{if(!top){
+      const stageThr=(tc>=3?BC_CDN[cg]:BC_HDN[cg])||0;
+      if(stageThr>0){
+        const atGate=(N(nextNeed)&&nextNeed<=1e-6)||nv.binhCanh>0;
+        const thr=atGate?stageThr*(+nv.tuVi||0):NaN,have=+nv.binhCanh||0,leftB=N(thr)?Math.max(0,thr-have):NaN;
+        const Nv=0.1,rate=retreat&&!retreat.chan&&N(retreat.tuViNam)?retreat.tuViNam*Nv:NaN,yrs=N(leftB)&&N(rate)&&rate>0?leftB/rate:NaN;
+        const sp=bcSpots(cg,atGate,8);
+        let h=`<h3>${grpIco('tu_luyen',20)}Phá bình cảnh: bế quan hay đi tìm cơ duyên</h3><div class="panel">`;
+        h+=`<div class="sub">Từ Trúc Cơ trở đi, mỗi tiểu cảnh đều có <b>bình cảnh</b> = ${F(stageThr*100)}% tu vi của tiểu cảnh đó (Luyện Khí Đại viên mãn: 50%). Có <b>3 đường</b>: <b>(1)</b> cứ bế quan — tu vi dư đã đầy được dồn vào bình cảnh với tỉ lệ ×${Nv}; <b>(2)</b> uống đan phá chướng; <b>(3)</b> gặp cơ duyên (sự kiện có lựa chọn "bình cảnh" — mỗi lần cộng ${F(BC_L9T[cg]*50)}–${F(BC_L9T[cg]*200)}% bình cảnh).</div>`;
+        if(atGate){h+=`<div class="stats" style="margin-top:6px"><div>Bình cảnh cần<b>${F(Math.round(thr))}</b></div><div>Đã tích<b>${F(Math.round(have))}</b></div><div>Còn thiếu<b>${F(Math.round(leftB))}</b></div></div>`;
+          if(N(yrs)){const okY=left!==null?yrs<left-5:null;h+=`<div class="tags" style="margin-top:6px"><span class="tag ${okY===false?'r':'g'}">Chỉ cần bế quan tại đây: khoảng ${fmtTime(yrs)}${okY===false?' — vượt thọ còn lại, cần đan hoặc cơ duyên':''}</span></div>`}
+          else if(retreat?.chan)h+=`<div class="tags" style="margin-top:6px"><span class="tag o">Chỗ này không bế quan được (${E(retreat.chan)}) — đổi chỗ bế quan để bình cảnh tự đầy.</span></div>`}
+        else h+=`<div class="sub" style="margin-top:6px">Bạn chưa chạm bình cảnh của tiểu cảnh này; khi tu vi đầy, game mới bắt đầu tích bình cảnh. Cơ duyên bên dưới chỉ phát huy khi đã chạm bình cảnh.</div>`;
+        if(sp.spots.length){
+          h+=`<div class="sub" style="margin:8px 0 4px"><b>Nơi nên ghé tìm cơ duyên</b> (xếp theo hiệu quả/quãng đường; ${sp.events} sự kiện cơ duyên hợp ${REALMS[cg]}${atGate?', đang ở ngưỡng nên cơ duyên ×3 trọng số':''})</div>`;
+          h+=sp.spots.map(x=>{const per=x.exp;const need=N(leftB)&&per>0&&thr>0?Math.ceil((leftB/thr)/per):null;
+            return `<article class="card" data-slot="${E(x.id)}" data-title="${E(x.ten)}"><div><b>${E(x.ten)}</b><small style="display:block">${E(MAP_LOAI[x.loai]||x.loai)} · mỗi lần ghé ra cơ duyên phá bình cảnh khoảng <b>${F(Math.round(x.pct*1000)/10)}%</b>${need?` · cần chừng <b>${F(need)}</b> lần`:''}</small><small class="sub" style="display:block">${x.hit.slice(0,3).map(y=>E(y.ten)+' (+'+F(Math.round(y.gain*1000)/10)+'%'+(y.check?', có thử thách':'')+')').join(' · ')}</small></div><div class="side">${N(x.tv)?fmtTime(x.tv):'—'}</div><div class="acts"><button class="btn" data-act="view">Xem bản đồ</button><button class="btn pri" data-act="go">Đường đi an toàn</button></div></article>`}).join('');
+          h+=`<div class="sub" style="margin-top:6px">Tỉ lệ tính từ chính bảng sự kiện của game (loại nơi, địa hình, cấp nền, cảnh giới, lượt đã dùng/hồi chiêu); chưa tính các điều kiện riêng của từng sự kiện (quan hệ, cờ cốt truyện) nên chỉ là ước lượng tương đối. Mỗi sự kiện chỉ ra một lần trong một thời gian nên đừng ghé một chỗ mãi.</div>`}
+        else h+=`<div class="sub" style="margin-top:6px">Không tìm thấy sự kiện cơ duyên phá bình cảnh nào hợp ${REALMS[cg]} trong bản đồ này.</div>`;
+        h+=`</div>`;out.push(h)}}}catch(e){console.error('bcSpots',e)}
     /* 3. đột phá */
     const cat=[...C.items.values()].filter(it=>it.dot_pha&&typeof it.dot_pha==='object');
     const fitRealm=it=>{const d=it.dot_pha;return d.canh_gioi!==undefined?d.canh_gioi===next:(d.canh_gioi_toi_da!==undefined?next<=d.canh_gioi_toi_da:true)};
@@ -3915,6 +3992,7 @@ const AutoFarm={
     minLifeYears:3,
     avoidBeasts:'Bạch Hạc Linh',
     xuTri:'tha',
+    mini:'auto',
     focus:'balanced',
     llFull:'tiep',
     grpOff:null,
@@ -6208,6 +6286,39 @@ const AutoFarm={
     if(!tran)return 'x';
     try{return String(tran.id||tran.ten||'')+'|'+String(tran.nHiep??tran.hiep??'')+'|'+String(!!tran.ketThuc)}catch{return 'x'}
   },
+  /* Mini game / lối chơi (truy tung, tiềm hành, tranh đoạt, điều tra, giải trận, phá cơ quan, sòng bạc, cờ vây, mancala, câu cá…):
+     game có sẵn lệnh questModeAct({type}) — 'auto' (quest mode) / 'skip' / 'skip_session' (mini game) tính kết quả theo chỉ số, chỉ dùng được khi chưa ra tay; 'quit' là rút lui an toàn. */
+  handleMiniGame(){
+    const mode=this.opts.mini||'auto';
+    let v=null;try{v=typeof g.questModeView==='function'?g.questModeView():null}catch{}
+    if(!v){this.push('Mini game: không đọc được trạng thái — dừng để làm tay','err');return 'stuck'}
+    if(mode==='stop'){this.push('Mini game ('+(v.kind||'?')+') — theo cài đặt: dừng để làm tay','err');return 'stuck'}
+    if(v.busy){return 'wait'}
+    const key=String(run().active?.id||'')+'|'+String(v.kind||'');
+    if(this._miniKey!==key){this._miniKey=key;this._miniTry=0}
+    const kind=String(v.kind||'');
+    const isMini=!['tracking','stealth','race','inquiry','formation','mechanism'].includes(kind);
+    const sk=v.skip||{};
+    const seq=[];
+    if(mode==='quit')seq.push('quit');
+    else{
+      if(sk.allowed!==false){if(isMini){if(sk.session)seq.push('skip_session');seq.push('skip')}else seq.push('auto')}
+      seq.push('quit');
+    }
+    const act=seq[Math.min(this._miniTry,seq.length-1)];
+    this._miniTry++;
+    if(this._miniTry>seq.length+2){this.push('Mini game '+kind+': đã thử '+seq.join('/')+' vẫn chưa xong — dừng','err');this._miniTry=0;return 'stuck'}
+    try{
+      g.questModeAct({type:act});
+      const lv=sk.level?(' · '+this.stripText(String(sk.level))+(sk.p!=null?' '+Math.round(sk.p*100)+'%':'')):'';
+      this.push('Mini game '+kind+': '+({auto:'tự giải theo chỉ số',skip:'bỏ qua (tính theo chỉ số)',skip_session:'bỏ qua cả buổi',quit:'rút lui'}[act]||act)+lv,'ok');
+      this.needInteractHere=false;
+      return 'choose';
+    }catch(e){
+      this.push('Mini game '+kind+' · '+act+': '+(e.message||e),'err');
+      return this._miniTry>seq.length?'stuck':'wait';
+    }
+  },
   tryEncounter(){
     if(run().thongBao||run().thongBaoDai){this.dismissNotices();return 'notice'}
     const a=run().active;if(!a){try{this.jrnSync()}catch{}return 'idle'}
@@ -6268,6 +6379,8 @@ const AutoFarm={
       this.push('Địch tháo chạy — dừng để chọn tay','err');
       return 'stuck';
     }
+    if(!run().active?.questMode)this._miniKey=null;
+    if(w&&(w.kind==='loi_choi'||run().active?.questMode)){return this.handleMiniGame()}
     if(w){
       try{g.resume?.(null)}catch{}
       if(run().active?.waiting){this.push('Chờ UI: '+w.kind+' — dừng','err');return 'stuck'}
@@ -6676,6 +6789,7 @@ const AutoFarm={
     this.gainsLog=[];
     try{
       const x=store.get('xuTri',null);if(x)this.opts.xuTri=x;
+      const mi=store.get('afMini',null);if(mi)this.opts.mini=mi;
       const fo=store.get('afFocus',null);if(fo&&this.FOCUS_W[fo])this.opts.focus=fo;
       this.opts.llFull='tiep';
       this.loadCfg();this.jrnLoad();
@@ -7027,6 +7141,13 @@ VIEWS.auto=()=>{
         <option value="suu_hon" ${o.xuTri==='suu_hon'?'selected':''}>Sưu hồn (nếu có)</option>
       </select>
     </label>
+    <label class="sub grow">Mini game trên bản đồ (sòng bạc, cờ vây, truy tung, giải trận…)
+      <select id="af-mini">
+        <option value="auto" ${(o.mini||'auto')==='auto'?'selected':''}>Tự giải theo chỉ số (game tính kết quả, đi tiếp)</option>
+        <option value="quit" ${o.mini==='quit'?'selected':''}>Rút lui an toàn (không thưởng, không rủi ro)</option>
+        <option value="stop" ${o.mini==='stop'?'selected':''}>Dừng để tự chơi</option>
+      </select>
+    </label>
     <label class="sub grow">Ưu tiên khi chọn lựa chọn sự kiện
       <select id="af-focus">
         <option value="balanced" ${(o.focus||'balanced')==='balanced'?'selected':''}>Cân bằng</option>
@@ -7090,6 +7211,7 @@ VIEWS.auto=()=>{
   $(body,'#af-bqlv').onchange=e=>{o.bqMinLevel=+e.target.value||2;AutoFarm.saveCfg()};
   afSellWire();
   $(body,'#af-mapfollow').onchange=e=>{try{store.set('mapFollow',e.target.checked)}catch{}};
+  $(body,'#af-mini')&&($(body,'#af-mini').onchange=e=>{o.mini=e.target.value;store.set('afMini',o.mini);toast('Đã nhớ: mini game = '+o.mini,'ok',2200)});
   $(body,'#af-xutri').onchange=e=>{o.xuTri=e.target.value;store.set('xuTri',o.xuTri);toast('Đã nhớ: xử tù binh = '+o.xuTri,'ok',2200)};
   $(body,'#af-avoid').onchange=e=>{o.avoidBeasts=String(e.target.value||'');store.set('afAvoid',o.avoidBeasts);toast('Né: '+(o.avoidBeasts||'(trống)'),'ok',2000)};
   $(body,'#af-minlife').onchange=e=>{o.minLifeYears=Math.max(0,+e.target.value||0);store.set('afMinLife',o.minLifeYears);toast('Dừng khi thọ ≤ '+o.minLifeYears+' năm','ok',2000)};
