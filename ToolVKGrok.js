@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const BUILD='20261203-game031-v153',ID='vkt2',g=window.game;
+const BUILD='20261203-game031-v154',ID='vkt2',g=window.game;
 if(!g?.state?.run||!g?.env?.content?.encounters||!g?.env?.world){alert('Game chưa sẵn sàng. Hãy vào một kiếp rồi chạy lại.');return}
 try{window.__VKT2__?.destroy?.()}catch{}
 document.getElementById(ID)?.remove();document.getElementById(ID+'-style')?.remove();document.getElementById(ID+'-fab')?.remove();
@@ -1419,7 +1419,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     return rs;
   }
   function cultOf(manh){try{const n=clone(nvNow());n.kinhMach.manh=A(manh).map(p=>({...(p.m||p)}));applyMastery(n);return gameCult(n)}catch{return null}}
-  return{ensureCore,optimizeThree,apply,applyAll,spiritModel,cultOf,drawGridIcons,drawGridGameNow(nv,m){try{return drawGridGame(nv,m,null)}catch{return drawGrid(nv,m)}},missingForManh,stop:()=>S.abort=true,reset:()=>{S.core=null},drawGrid,nvNow,pathShareInfo,get core(){return S.core},get results(){return S.results}};
+  return{ensureCore,optimizeThree,apply,applyAll,spiritModel,tocReal,cultOf,drawGridIcons,drawGridGameNow(nv,m){try{return drawGridGame(nv,m,null)}catch{return drawGrid(nv,m)}},missingForManh,stop:()=>S.abort=true,reset:()=>{S.core=null},drawGrid,nvNow,pathShareInfo,get core(){return S.core},get results(){return S.results}};
 })();
 
 /* ───────── Dữ liệu: Nhiệm vụ bản đồ / Bí cảnh / Dị bảo ───────── */
@@ -2762,7 +2762,7 @@ function buildResultHtml(){
   const pct=x=>x*100;
   const sp=BuildEngine.spiritModel(P),spC=BuildEngine.spiritModel(cP);
   const cultN=BuildEngine.cultOf(b.manh),cultC=BuildEngine.cultOf(c&&c.manh);
-  const tocN=tocReal(R),tocC=tocReal(cR);
+  const tocN=BuildEngine.tocReal(R),tocC=BuildEngine.tocReal(cR);
   const winsN=b.wins??0,winsC=cur.wins??0;
   const hpN=P.khiHuyetToiDa||0,hpC=cP.khiHuyetToiDa||0;
   const kRaw=R.biDong?.khang_tam_ma||0,kRawC=cR.biDong?.khang_tam_ma||0;
