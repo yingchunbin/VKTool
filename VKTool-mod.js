@@ -1,5 +1,5 @@
 // Vạn Kiếp Trợ Thủ — bản MOD cho Vạn Kiếp Tu Tiên (cài bằng link hoặc tệp ở Cấu hình → Mods → Cài mod).
-// Build 20261202-game031-v146. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
+// Build 20261203-game031-v150. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
 (window.tuTienMods ??= []).push({
   id: 'van_kiep_tro_thu',
   ready() {
@@ -10,7 +10,7 @@
       try {
 ;(()=>{
 'use strict';
-const BUILD='20261202-game031-v146',ID='vkt2',g=window.game;
+const BUILD='20261203-game031-v150',ID='vkt2',g=window.game;
 if(!g?.state?.run||!g?.env?.content?.encounters||!g?.env?.world){alert('Game chưa sẵn sàng. Hãy vào một kiếp rồi chạy lại.');return}
 try{window.__VKT2__?.destroy?.()}catch{}
 document.getElementById(ID)?.remove();document.getElementById(ID+'-style')?.remove();document.getElementById(ID+'-fab')?.remove();
@@ -172,7 +172,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
 
   // ── Ưu tiên bộ hàm công khai của game (window.tuTien.core): ổn định qua các bản cập nhật, không cần tải lại cả code game.
   // Khóa nội bộ (giữ tên cũ để phần còn lại của tool không đổi) → tên hàm công khai.
-  const PUB_MAP = { xo: 'khuonCua', eJ: 'tinhTocChien', Vr: 'taoBenTa', Ga: 'taoBenDich', Rt: 'tinhKinhMach', dmc: 'demonResistCurve', Tp: 'docKhuon', al: 'oCuaManh', Jh: 'kiemTraDat', kR: 'chuanBiDotPha', Hon: 'hangTong', wr: 'thieuDeThangCap', Kn: 'tongMonCua', ke: 'thoNguyenToiDa', Rsn: 'trialOpponent', ko: 'timDich', Qn: 'tenCanhGioi', mf: 'travelYears', Nin: 'facilitiesAt', H1: 'shelfStock', rn: 'canhGioi', fn: 'Rng', E1: 'giaMua', gP: 'slotDaMo', ni: 'nhanVaoTui', to: 'chuanBiBeQuan', qw: 'retreatTargetGain', Nb: 'retreatGain', Di: 'tocDoTuLuyen', jan: 'phanBoKhaoHach', bb: 'thieuDeKhaoHach', Lu: 'chuanBiLuyen', Pw: 'nguonDiemGoc', Rrn: 'bangTreoThuong', KI: 'bongLoc', KS: 'tienCuDuoc', kC: 'taoKinhMach', IP: 'giaBan' };
+  const PUB_MAP = { xo: 'khuonCua', eJ: 'tinhTocChien', Vr: 'taoBenTa', Ga: 'taoBenDich', Rt: 'tinhKinhMach', dmc: 'demonResistCurve', Bj: 'techniqueSpeedBonus', Tp: 'docKhuon', al: 'oCuaManh', Jh: 'kiemTraDat', kR: 'chuanBiDotPha', Hon: 'hangTong', wr: 'thieuDeThangCap', Kn: 'tongMonCua', ke: 'thoNguyenToiDa', Rsn: 'trialOpponent', ko: 'timDich', Qn: 'tenCanhGioi', mf: 'travelYears', Nin: 'facilitiesAt', H1: 'shelfStock', rn: 'canhGioi', fn: 'Rng', E1: 'giaMua', gP: 'slotDaMo', ni: 'nhanVaoTui', to: 'chuanBiBeQuan', qw: 'retreatTargetGain', Nb: 'retreatGain', Di: 'tocDoTuLuyen', jan: 'phanBoKhaoHach', bb: 'thieuDeKhaoHach', Lu: 'chuanBiLuyen', Pw: 'nguonDiemGoc', Rrn: 'bangTreoThuong', KI: 'bongLoc', KS: 'tienCuDuoc', kC: 'taoKinhMach', IP: 'giaBan' };
   function publicCore() {
     const core = window.tuTien && window.tuTien.core;
     if (!core || typeof core !== 'object') return null;
@@ -446,27 +446,43 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     return s;
   }
   function ruleAudit(nv,R){const pieces=[];for(let i=0;i<A(nv.kinhMach?.manh).length;i++){const m=nv.kinhMach.manh[i],it=C().items.get(m.item),rm=A(R.manh)[i];if(!it)continue;pieces.push({id:m.item,name:it.ten,alignment:itemAlignment(it),elements:itemElements(it),connected:Boolean(rm?.thong),color:rm?.mau??1,generation:rm?.sinhKhac??1,intrinsic:rm?.noiTai??1,route:rm?.kinhLo??1,acupoint:rm?.huyet??1,isEvil:itemAlignment(it)==='ta'&&it.loai==='cong_phap'})}return{pieces,dead:pieces.filter(x=>!x.connected).length,evilActive:pieces.filter(x=>x.isEvil&&x.connected).length,evilTotal:pieces.filter(x=>x.isEvil).length}}
-  /* Mô hình linh lực theo luật game: mỗi lượt hồi linhLucMoiLuot (trần linhLucToiDa), bắt đầu trận đầy bình; mỗi lượt ra 1 chiêu đã hết hồi (ta.hoi[id]=hiệp+chieu.hoi → dùng lại sau `hoi` lượt).
-     Mô phỏng 16 lượt xoay vòng chiêu mạnh nhất đang sẵn: (a) không giới hạn linh lực, (b) có giới hạn linh lực. eff = uy thực / uy lý tưởng. D = linh lực/lượt xoay vòng cần; Σ = Σ phí/hồi (mỗi chiêu một lần/hồi). */
+  /* Mô hình linh lực theo đúng lượt đánh của game (AW/pa/bm trong code game):
+     - Trong MỘT lượt, nhân vật tung nhiều chiêu liên tiếp (tối đa 8 chiêu công/khống chế, mỗi lần chọn chiêu mạnh nhất đã hết hồi và còn đủ linh lực),
+       cộng 1 chiêu thủ (nếu có), rồi đánh thường miễn phí và kết lượt. Tung chiêu KHÔNG kết lượt.
+     - Hồi chiêu: sau khi tung ở lượt h, chiêu dùng lại được ở lượt h+hoi+1 (tần suất 1/(hoi+1) lượt — game cũng dùng V5(hoi)=1/(hoi+1)).
+     - Linh lực: bắt đầu trận đầy bình (linhLucToiDa); cuối mỗi lượt hồi linhLucMoiLuot (không vượt bình).
+     Yêu cầu của người chơi: linh lực tiêu hao mỗi lượt phải ≤ linh lực hồi mỗi lượt (không sống nhờ bình). Nên lượt có giới hạn chỉ cho 1 lượt hồi làm vốn đầu, không tính cả bình.
+     Mô phỏng 16 lượt hai lần: (a) không giới hạn linh lực, (b) chỉ dựa vào hồi mỗi lượt. eff = uy chiêu công thực tung / uy lý tưởng.
+     D = linh lực tiêu hao MỖI LƯỢT khi tung đủ mọi chiêu đến hạn (tổng phí của các chiêu tung trong lượt, trung bình theo tần suất hồi chiêu). */
   function spiritModel(P){
     const ll=P.linhLucMoiLuot||0,maxll=P.linhLucToiDa!=null?P.linhLucToiDa:ll*3,T=16;
-    const sk=(P.chieu||[]).filter(x=>x&&x.dang&&(x.uy||0)>0).map(x=>({phi:Math.max(0,x.phi||0),per:Math.max(1,x.hoi||0),uy:x.uy||0}));
-    if(!sk.length)return{n:0,eff:0,D:0,sumPer:0,ll,maxll,avgUy:0,castRate:0,starved:0,sustain:true,minCost:0};
-    const run=lim=>{const cd=sk.map(()=>0);let sp=maxll,uy=0,cast=0,spent=0,starve=0,sSteady=0;for(let t=0;t<T;t++){if(t>0)sp=Math.min(maxll,sp+ll);let b=-1;for(let i=0;i<sk.length;i++){if(cd[i]>t)continue;if(lim&&sk[i].phi>sp+1e-9)continue;if(b<0||sk[i].uy>sk[b].uy)b=i}
-      if(b<0){if(lim&&sk.some((x,i)=>cd[i]<=t))starve++;continue}
-      cd[b]=t+sk[b].per;uy+=sk[b].uy;cast++;if(lim)sp-=sk[b].phi;spent+=sk[b].phi;if(t>=T/2)sSteady+=sk[b].phi}
-      return{uy,cast,starve,spent,sSteady}};
+    const all=(P.chieu||[]).filter(x=>x&&x.dang&&(x.uy||0)>0).map(x=>({phi:Math.max(0,x.phi||0),per:Math.max(0,x.hoi||0)+1,uy:x.uy||0,atk:x.dang==='cong'||x.dang==='khong_che',def:x.dang==='thu'}));
+    const sk=all.filter(x=>x.atk||x.def);
+    if(!sk.length)return{n:0,eff:0,D:0,sumPer:0,ll,maxll,avgUy:0,castRate:0,starved:0,sustain:true,minCost:0,spend:0,burst:0};
+    const run=lim=>{const cd=sk.map(()=>0);let sp=Math.min(maxll,ll),atkUy=0,cast=0,spent=0,starve=0,sSteady=0,burst=0,atkSteady=0;
+      for(let t=0;t<T;t++){if(t>0)sp=Math.min(maxll,sp+ll);
+        let tSpent=0;
+        const ok=i=>cd[i]<=t&&(!lim||sk[i].phi<=sp+1e-9);
+        // 1 chiêu thủ (mạnh nhất đã hết hồi), như AW
+        let bd=-1;for(let i=0;i<sk.length;i++){if(!sk[i].def||cd[i]>t)continue;if(!ok(i)){if(lim)starve++;continue}if(bd<0||sk[i].uy>sk[bd].uy)bd=i}
+        if(bd>=0){cd[bd]=t+sk[bd].per;cast++;tSpent+=sk[bd].phi;if(lim)sp-=sk[bd].phi}
+        // tối đa 8 chiêu công / khống chế: mỗi lần chọn chiêu mạnh nhất còn tung được
+        for(let k=0;k<8;k++){let b=-1;for(let i=0;i<sk.length;i++){if(!sk[i].atk||cd[i]>t)continue;if(!ok(i))continue;if(b<0||sk[i].uy>sk[b].uy)b=i}
+          if(b<0)break;cd[b]=t+sk[b].per;cast++;atkUy+=sk[b].uy;if(t>=T/2)atkSteady+=sk[b].uy;tSpent+=sk[b].phi;if(lim)sp-=sk[b].phi}
+        if(lim&&sk.some((x,i)=>x.atk&&cd[i]<=t&&x.phi>sp+1e-9))starve++;
+        spent+=tSpent;if(t>=T/2)sSteady+=tSpent;if(t===0)burst=tSpent}
+      return{atkUy,atkSteady,cast,starve,spent,sSteady,burst}};
     const a=run(false),b=run(true),sumPer=sk.reduce((x,y)=>x+y.phi/y.per,0);
-    const eff=a.uy>0?Math.min(1,b.uy/a.uy):1,D=a.spent/T;
-    return{n:sk.length,eff,D,sumPer,ll,maxll,avgUy:b.uy/T,castRate:b.cast/T,starved:b.starve,sustain:eff>=0.9&&ll+1e-9>=a.sSteady/(T/2)*0.85,minCost:Math.min(...sk.map(x=>x.phi))}}
+    const eff=a.atkUy>0?Math.min(1,b.atkUy/a.atkUy):1,effS=a.atkSteady>0?Math.min(1,b.atkSteady/a.atkSteady):1,D=a.sSteady/(T/2);
+    return{n:sk.length,eff,effSteady:effS,D,sumPer,ll,maxll,avgUy:b.atkUy/T,castRate:b.cast/T,starved:b.starve,sustain:D<=ll+1e-9&&eff>=0.9&&effS>=0.85,minCost:Math.min(...sk.map(x=>x.phi)),spend:b.spent/T,burst:a.burst}}
   function meridianQuality(R,P,mode){const live=(R.manh||[]).filter(Boolean),dead=live.filter(x=>!x.thong).length,connected=live.length-dead,heSo=live.reduce((a,x)=>a+(x.heSo||0),0),huyet=live.filter(x=>(x.huyet||1)>1).length,nghich=R.diemNghich||0,ll=P.linhLucMoiLuot||0,maxll=P.linhLucToiDa||ll*3,costs=(P.chieu||[]).filter(x=>x.dang&&x.phi>0).map(x=>x.phi),minCost=costs.length?Math.min(...costs):0,maxCost=costs.length?Math.max(...costs):0,castReady=!minCost||ll>=minCost,burstReady=!maxCost||maxll>=maxCost;
     // nghịch: game trừ đột phá 3%/điểm (trần 15%) — mode tu gần như không chấp nhận
     let score=connected*3-dead*200000-nghich*(mode==='tu'?5000:mode==='danh'?20:80);
     // Linh lực: không chỉ so 1 chỉ số — mô phỏng xoay vòng chiêu có hồi chiêu + bình linh lực (spiritModel). Thiếu linh lực để đánh = phế.
     const sp=spiritModel(P),sustain=sp.sustain,short=1-sp.eff;
-    if(mode==='danh')score+=ll*6+(castReady?40:-8000)+(sustain?50:-2500)-short*30000-(sp.eff<0.6?8000:0)+sp.eff*400+(burstReady?15:-200);
+    if(mode==='danh')score+=ll*6+(castReady?40:-8000)+(sustain?50:-2500)-short*30000-(sp.eff<0.6?8000:0)+sp.eff*400-Math.max(0,sp.D-ll)*300+(burstReady?15:-200);
     else if(mode==='tu')score+=ll*1+(castReady?5:0)-short*2500;
-    else score+=ll*3+(castReady?20:-1500)-short*9000-(sp.eff<0.5?4000:0)+(sustain?15:-400);
+    else score+=ll*3+(castReady?20:-1500)-short*9000-(sp.eff<0.5?4000:0)+(sustain?15:-400)-Math.max(0,sp.D-ll)*150;
     return{score,dead,connected,heSo,huyet,nghich,ll,maxll,minCost,maxCost,castReady,burstReady,sp,sustain}}
   function meridianAudit(nv,R,P){const Cc=C(),roles={tam:0,dau:0,phap:0,bao:0},pieces=[];for(let i=0;i<(nv.kinhMach.manh||[]).length;i++){const m=nv.kinhMach.manh[i],it=Cc.items.get(m.item),rm=(R.manh||[])[i];if(!it)continue;let role='Khác';if(it.loai==='cong_phap'){if(it.chieu){roles.dau++;role='Đấu pháp'}else{roles.tam++;role='Tâm pháp'}}else if(it.loai==='phap_khi'){if(it.chieu){roles.phap++;role='Pháp khí'}else{roles.bao++;role='Bảo vật'}}pieces.push({id:m.item,ten:it.ten,role,thong:!!rm?.thong,heSo:rm?.heSo||0,huyet:(rm?.huyet||1)>1,kinhLo:rm?.kinhLo||1,mau:rm?.mau||1,sinhKhac:rm?.sinhKhac||1,noiTai:rm?.noiTai||1})}return{roles,pieces,...meridianQuality(R,P,'danh')}}
   /* Thành thạo (masteryMult): Hg = 0.5 + 0.5·thành thạo; món mới chưa lĩnh ngộ bắt đầu ở 0 (×0.5), viên mãn 500 năm ×1.1.
@@ -488,7 +504,9 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
   // Đọc thẳng hàm của game: tỉ lệ đột phá (chuanBiDotPha) + tu vi mỗi năm bế quan (chuanBiBeQuan) cho bộ kinh mạch đang xét
   function gameCultCtx(nv){const K=S.core,r={...g.state.run,nhanVat:nv};r.rngKeys??={};const meta=g.state.meta||{},rng=new K.fn(r.rng||[1]),cache=new Map();return{...g.env,run:r,meta,rng,enc:r.active,noticeLines:[],rngFor(key){let x=cache.get(key);if(!x){const seed=Object.hasOwn(r.rngKeys,key)?r.rngKeys[key]:undefined;x=seed===undefined?K.fn.fromSeed(`${r.seed}|rng|${key}`):new K.fn(seed);cache.set(key,x)}return x}}}
   function gameCult(nv){const K=S.core;if(!K||!K.kR||!K.to)return null;try{const c=gameCultCtx(nv),h=K.kR(c,{dan:[],thieuDot:0}),b=K.to(c);const tv=b&&!b.chan&&isFinite(b.tuViNam)?b.tuViNam:null;return{tiLe:isFinite(h.tiLe)&&h.tiLe>0?h.tiLe:0,tuVi:tv}}catch{return null}}
-  function makeEval(nv0,enemies,mode){const K=S.core,c=C(),cache=new Map();let refTu;return manh=>{const key=mode+'|'+manh.map(p=>p.key).sort().join('|');if(cache.has(key))return cache.get(key);const nv=nvFork(nv0);nv.kinhMach.manh=manh.map(p=>({...p.m}));applyMastery(nv);const R=K.Rt(nv,c),P=K.Vr(nv,c),mq=meridianQuality(R,P,mode),dead=mq.dead;let gc=null;if(!dead&&mode!=='danh'){if(refTu===undefined){const n0=clone(nv0);n0.kinhMach.manh=[];refTu=gameCult(n0)?.tuVi||0}gc=gameCult(nv)}let fightScore=0,wins=0;if(!dead)for(const{E}of enemies){const r=fight(P,E),hp=Math.max(0,Math.min(1,(r.khiHuyetThapNhat||0)/Math.max(1,P.khiHuyetToiDa))),dealt=Math.min(1,(r.stTa||0)*Math.max(1,r.nHiep||1)/Math.max(1,E.khiHuyetToiDa));if(r.thang){wins++;fightScore+=100+30*hp+50/Math.max(1,r.nHiep||1)}else if(r.ketQua&&r.ketQua.enemyFled){wins++;fightScore+=70+15*hp}else fightScore+=45*dealt}const toc=R.biDong?.toc_do||0,dp=R.biDong?.dot_pha||0,ktm=(()=>{const raw=R.biDong?.khang_tam_ma||0;try{if(K.dmc&&raw>0){const v=K.dmc(raw);if(Number.isFinite(v))return v}}catch{}return raw})(),nghich=mq.nghich||0;
+  /* Sức dẫn kinh mạch (game 0.3.1): tổng tu luyện từ mảnh vượt +60% thì bị nén dần. Dùng đúng hàm của game nếu có. */
+  const tocReal=(R)=>{const t=(R&&R.biDong&&R.biDong.toc_do)||0;try{const f=S.core&&S.core.Bj;if(f&&t>0){const v=f(t);if(Number.isFinite(v))return v}}catch{}return t};
+  function makeEval(nv0,enemies,mode){const K=S.core,c=C(),cache=new Map();let refTu;return manh=>{const key=mode+'|'+manh.map(p=>p.key).sort().join('|');if(cache.has(key))return cache.get(key);const nv=nvFork(nv0);nv.kinhMach.manh=manh.map(p=>({...p.m}));applyMastery(nv);const R=K.Rt(nv,c),P=K.Vr(nv,c),mq=meridianQuality(R,P,mode),dead=mq.dead;let gc=null;if(!dead&&mode!=='danh'){if(refTu===undefined){const n0=clone(nv0);n0.kinhMach.manh=[];refTu=gameCult(n0)?.tuVi||0}gc=gameCult(nv)}let fightScore=0,wins=0;if(!dead)for(const{E}of enemies){const r=fight(P,E),hp=Math.max(0,Math.min(1,(r.khiHuyetThapNhat||0)/Math.max(1,P.khiHuyetToiDa))),dealt=Math.min(1,(r.stTa||0)*Math.max(1,r.nHiep||1)/Math.max(1,E.khiHuyetToiDa));if(r.thang){wins++;fightScore+=100+30*hp+50/Math.max(1,r.nHiep||1)}else if(r.ketQua&&r.ketQua.enemyFled){wins++;fightScore+=70+15*hp}else fightScore+=45*dealt}const toc=tocReal(R),dp=R.biDong?.dot_pha||0,ktm=(()=>{const raw=R.biDong?.khang_tam_ma||0;try{if(K.dmc&&raw>0){const v=K.dmc(raw);if(Number.isFinite(v))return v}}catch{}return raw})(),nghich=mq.nghich||0;
       // Code game: phản phệ đột phá = min(0.15, 0.03*diemNghich*phanPhe); trần công pháp dot_pha = 0.12 (md)
       // Điểm nghịch: mảnh tương khắc kề nhau / nằm quá nửa trên ô khắc (tooltip game)
       const phaPhe=breakPenalty(nghich,nv),dpEff=Math.min(0.12,Math.max(0,dp));
@@ -688,7 +706,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       const nv = nvFork(nv0); nv.kinhMach.manh = manh.map((p) => ({ ...p.m })); applyMastery(nv);
       const R = K.Rt(nv, c);
       const uy = (R.chieu || []).reduce((a, x) => a + (x.uyLuc || x.uy || 0) / 10, 0);
-      const toc = R.biDong.toc_do || 0, dp = Math.min(0.12, R.biDong.dot_pha || 0);
+      const toc = tocReal(R), dp = Math.min(0.12, R.biDong.dot_pha || 0);
       const w=mode==='tu'?[.35,2800,20000,.15]:mode==='can'?[1.05,1500,6000,.8]:[2.5,2,1,2.2]; // danh: linh lực + uy chiêu
       const thongAll = R.manh.every((m) => !m || m.thong);
       const P=K.Vr(nv,c),mq=meridianQuality(R,P,mode);
@@ -1147,7 +1165,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
         const n=p.cells?p.cells.length:0;cells+=n;
         if(isMatch(p.m.item))matchCells+=n;
       }
-      return {eff:spiritModel(P).eff,n:R.diemNghich||0,dead,toc:R.biDong?.toc_do||0,dp:R.biDong?.dot_pha||0,ll:P.linhLucMoiLuot||0,uy:(P.chieu||[]).reduce((a,x)=>a+(x.uyLuc||x.uy||0),0),filled,np:manh.length,shareMatch:cells?matchCells/cells:0};
+      return {eff:spiritModel(P).eff,n:R.diemNghich||0,dead,toc:tocReal(R),dp:R.biDong?.dot_pha||0,ll:P.linhLucMoiLuot||0,uy:(P.chieu||[]).reduce((a,x)=>a+(x.uyLuc||x.uy||0),0),filled,np:manh.length,shareMatch:cells?matchCells/cells:0};
     };
     const idsBySize=Object.keys(cand).sort((a,b)=>sizeOf(a)-sizeOf(b)||(isMatch(b)-isMatch(a)));
     const tryAdd=async(preferPath,fillMode)=>{
@@ -2754,7 +2772,7 @@ function buildResultHtml(){
   const pct=x=>x*100;
   const sp=BuildEngine.spiritModel(P),spC=BuildEngine.spiritModel(cP);
   const cultN=BuildEngine.cultOf(b.manh),cultC=BuildEngine.cultOf(c&&c.manh);
-  const tocN=R.biDong?.toc_do||0,tocC=cR.biDong?.toc_do||0;
+  const tocN=tocReal(R),tocC=tocReal(cR);
   const winsN=b.wins??0,winsC=cur.wins??0;
   const hpN=P.khiHuyetToiDa||0,hpC=cP.khiHuyetToiDa||0;
   const kRaw=R.biDong?.khang_tam_ma||0,kRawC=cR.biDong?.khang_tam_ma||0;
@@ -2782,20 +2800,37 @@ function buildResultHtml(){
     for(const [id,th] of onGrid){const sid=C.setOfItem?.get?.(id);if(!sid)continue;if(th)cnt[sid]=(cnt[sid]||0)+1;else if(!(sid in cnt))cnt[sid]=0}
     const bits=[];
     const TX={toc_do:['tốc độ tu luyện',x=>'+'+F(x*100)+'%'],dot_pha:['đột phá',x=>'+'+F(x*100)+'%'],khi_huyet:['khí huyết',x=>'+'+F(x*100)+'%'],ho_the:['hộ thể',x=>'+'+F(x*100)+'%'],khang_tam_ma:['kháng tâm ma',x=>'+'+F(x*100)+'%'],an_tuc:['an tức',x=>'+'+F(x)]};
-    const effTxt=ef=>{const o=[];const bd=ef.bi_dong||{};for(const[k,v]of Object.entries(bd)){if(k==='chi_so'){for(const[k2,v2]of Object.entries(v||{}))o.push((STAT_VN[k2]||k2)+' +'+F(v2))}else if(TX[k])o.push(TX[k][0]+' '+TX[k][1](v));else o.push(k+' '+F(v))}
-      const cb=ef.chieu_bo;if(cb){if(cb.uy)o.push('uy lực chiêu của bộ +'+F(cb.uy*100)+'%');if(cb.phi)o.push('giảm phí linh lực '+F(cb.phi*100)+'%');if(cb.hoi)o.push('bớt '+cb.hoi+' lượt hồi chiêu');if(A(cb.effects).length)o.push('thêm hiệu ứng: '+A(cb.effects).map(x=>x.kind).join(', '))}
-      const ch=ef.chieu;if(ch)o.push('chiêu hợp kích «'+E(String(ch.ten||''))+'» (uy '+F(ch.uy)+', '+E(DANG_NAME[ch.dang]||ch.dang||'')+')');return o.join('; ')};
+    const EFN={poison:['Trúng độc',5],burn:['Thiêu đốt',5],bleed:['Xuất huyết',5],empower:['Cường hóa quyền cước',1],chill:['Hàn khí',3],haste:['Ngự phong',1],sunder:['Phá giáp',2],decay:['Tuyệt hồi',2],regen:['Hồi xuân',1],shieldBreak:['Phá thuẫn',1],cleanse:['Tịnh hóa',1],endure:['Bất khuất',1],detonate:['Dẫn bạo',1],steal:['Đoạt linh',1]};
+    const pc=x=>Math.round((x==null?1:x)*100);
+    const efVn=e=>{const k=e.kind,nm=e.kind==='mark'?(e.markName||{loi_an:'Lôi ấn',huyet_an:'Huyết ấn',hon_an:'Hồn ấn'}[e.mark]||'Ấn ký'):(EFN[k]?EFN[k][0]:k),all=e.scope==='allies';
+      if(k==='chill')return nm+' · '+pc(e.chance)+'% · '+e.turns+' lượt · gây −'+Math.round((e.ratio||0)*0.5*100)+'% mỗi tầng · 3 tầng thì đóng băng';
+      if(k==='haste')return nm+' · '+(all?'cả phe':'bản thân')+' · '+e.turns+' lượt'+(all?'':' từ lượt sau')+' · chiêu cùng phẩm trở xuống đang chờ hồi −1 mỗi lượt, trừ chiêu này';
+      if(k==='sunder')return nm+' · '+pc(e.chance)+'% · '+e.turns+' lượt · nhận +'+pc(e.ratio)+'% · hộ thể −25% mỗi tầng';
+      if(k==='shieldBreak'){const r=pc(e.ratio==null?0.5:e.ratio);return nm+' · '+pc(e.chance)+'% · '+e.turns+' lượt · xé '+r+'% thuẫn đang có, thuẫn mới −'+r+'%'}
+      if(k==='detonate')return nm+' · nổ '+pc(e.ratio==null?0.8:e.ratio)+'% sát thương còn lại của vết thương theo lượt ('+A(e.kinds||['poison','burn','bleed']).map(x=>EFN[x]?EFN[x][0]:x).join(', ')+')';
+      if(k==='steal')return nm+' · '+pc(e.chance)+'% · cướp '+(e.count||1)+' hiệu ứng tốt của địch';
+      if(k==='cleanse')return nm+' · '+(all?'cả phe':'bản thân')+' · gỡ '+(e.count||1)+' hiệu ứng hại';
+      if(k==='endure')return nm+' · '+(all?'cả phe':'bản thân')+' · '+e.turns+' lượt · hộ thể +'+pc(e.ratio==null?0.2:e.ratio)+'%, đỡ một đòn chết (mỗi trận một lần)';
+      if(k==='decay')return nm+' · '+pc(e.chance)+'% · '+e.turns+' lượt · mục tiêu hồi khí huyết −'+pc(e.ratio)+'% mỗi tầng';
+      if(k==='regen')return nm+' · '+(all?'cả phe':'bản thân')+' · '+e.turns+' lượt · hồi khí huyết mỗi lượt';
+      return nm+' · '+pc(e.chance)+'% · '+e.turns+' lượt · tối đa '+(EFN[k]?EFN[k][1]:1)+' tầng'};
+    const SCN={single:'đơn mục tiêu',spread:'lan',all:'toàn bộ địch',self:'bản thân',allies:'đồng đội'};
+    const effTxt=(ef,tt)=>{const o=[];const bd=ef.bi_dong||{};for(const[k,v]of Object.entries(bd)){if(k==='chi_so'){for(const[k2,v2]of Object.entries(v||{}))o.push(E(STAT_VN[k2]||k2)+' +'+F(v2))}else if(TX[k])o.push(TX[k][0]+' '+TX[k][1](v));else o.push(E(k)+' '+F(v))}
+      const cb=ef.chieu_bo;if(cb){const q=[];if(cb.uy)q.push('uy lực +'+F(cb.uy*100)+'%');if(cb.phi)q.push('phí −'+F(cb.phi*100)+'%');if(cb.hoi)q.push('hồi −'+cb.hoi+' lượt');A(cb.effects).forEach(x=>q.push(E(efVn(x))));if(q.length)o.push('Chiêu của bộ: '+q.join(', '))}
+      const ch=ef.chieu;if(ch){const q=[E(DANG_NAME[ch.dang]||ch.dang||''),'uy '+F(ch.uy)];const sc=ch.scope||(ch.dang==='thu'||ch.dang==='hoi_phuc'?'self':'single');q.push('phạm vi '+(SCN[sc]||sc));if(ch.controlTurns)q.push('khống chế '+ch.controlTurns+' lượt'+(ch.controlChance!=null?' ('+pc(ch.controlChance)+'%)':''));if(ch.shieldTurns)q.push('thuẫn '+ch.shieldTurns+' lượt');if(ch.devour)q.push('nuốt');A(ch.effects).forEach(x=>q.push(E(efVn(x))));
+        o.push('Chiêu hợp kích «'+E(String(T(ch.ten||'')))+'»: tự phát sau mỗi '+(tt||3)+' chiêu của bộ — '+q.join(' · '))}
+      return o.join('<br>')};
     for(const sid of Object.keys(cnt)){const st=C.itemSets?.get?.(sid);if(!st)continue;const n=cnt[sid],tot=A(st.mon).length;
       const tiers=Object.keys(st.bac||{}).map(Number).sort((x,y)=>x-y);const act=tiers.filter(t=>t<=n);
       const full=n>=tot;
-      let h='<div style="margin:6px 0 2px"><b>Bộ '+E(String(T(st.ten||sid)))+'</b> — <b class="'+(act.length?'ok':'r')+'">'+n+'/'+tot+' món'+(full?' · ĐỦ BỘ':act.length?' · kích hoạt bậc '+act.join(', '):' · chưa kích hoạt (cần ≥2 món)')+'</b></div>';
+      let h='<div style="margin:6px 0 2px"><b>Bộ '+E(String(T(st.ten||sid)))+'</b> — <b class="'+(act.length?'ok':'r')+'">'+n+'/'+tot+' món'+(full?' · ĐỦ BỘ':act.length?' · kích hoạt bậc '+act.join(', '):' · chưa kích hoạt (cần ≥2 món)')+'</b></div>'+(st.mo_ta?'<div class="sub" style="padding-left:10px">'+E(String(T(st.mo_ta)))+'</div>':'');
       h+=A(st.mon).map(id=>{const it=C.items.get(id)||{},ten=it.ten||id,st2=onGrid.has(id)?(onGrid.get(id)?'<span class="ok">✓ đang xếp trên kinh mạch</span>':'<span class="r">⚠ xếp nhưng đứt mạch</span>'):((bag[id]||0)>0?'<span class="ok">● có trong túi (chưa xếp)</span>':'<span class="r">✗ chưa có</span>');
         return '<div class="row" style="padding-left:10px"><span>'+E(String(T(ten)))+' <small>· '+E(cgTen(it.canh_gioi??0))+' · '+E(PHAM_TEN[(it.pham_cap||1)-1]||'')+'</small></span><span style="text-align:right">'+st2+'</span></div>'}).join('');
-      h+=tiers.map(t=>{const ef=st.bac[t]||{};const on=t<=n;return '<div class="sub" style="padding-left:10px;opacity:'+(on?1:.6)+'">'+(on?'✓':'○')+' '+t+' món'+(t===tot?' (đủ bộ)':'')+': '+effTxt(ef)+'</div>'}).join('');
+      h+=tiers.map(t=>{const ef=st.bac[t]||{};const on=t<=n;return '<div class="sub" style="padding-left:10px;opacity:'+(on?1:.6)+'">'+(on?'✓':'○')+' '+t+' món'+(t===tot?' (đủ bộ)':'')+': '+effTxt(ef,st.tich_the)+'</div>'}).join('');
       bits.push(h)}
     return bits.length?head('Bộ đồ')+bits.join(''):''}catch(e){return ''}})();
   const psTxt=(()=>{try{const ps=BuildEngine.pathShareInfo(A(b.manh).map(m=>({item:m.item,cells:null,m})));return kv('Phủ lối / tà',F(ps.shareMatch*100)+'% lối · '+F(ps.shareEvil*100)+'% tà → '+(ps.path==='ta'?'Tà':'Chính')+(ps.okPath&&ps.okAlign?' ✓':' ⚠'),ps.okPath&&ps.okAlign?'ok':'r')}catch{return''}})();
-  const spOk=sp.eff>=0.9,deadN=(rules&&rules.dead)||(b.mq&&b.mq.dead)||0;
+  const spOk=sp.sustain,deadN=(rules&&rules.dead)||(b.mq&&b.mq.dead)||0;
   const _html=(function(){return '<div class="panel"><div class="sub" style="margin-bottom:6px">'+modeNote+((b.hypo||bld.hypo)?' <b>[Giả định]</b>':'')+'</div>'+(A(b.missing).length?missingOrderHtml(b.missing):'')
     +sumLine
     +'<div class="grid" style="margin-top:6px">'+grid+'</div>'
@@ -2808,12 +2843,13 @@ function buildResultHtml(){
     +kv('Linh lực hồi mỗi lượt',sg(P.linhLucMoiLuot||0,cP.linhLucMoiLuot||0,null,.05),clsD(P.linhLucMoiLuot||0,cP.linhLucMoiLuot||0))
     +kv('Linh lực tối đa (bình)',sg(P.linhLucToiDa||0,cP.linhLucToiDa||0,null,.05),clsD(P.linhLucToiDa||0,cP.linhLucToiDa||0))
     +kv('Uy lực trung bình mỗi lượt (xoay vòng chiêu)',sp.n?sg(sp.avgUy,spC.avgUy||0,Math.round,.5):'—',sp.n?clsD(sp.avgUy,spC.avgUy||0):'')
-    +kv('Đủ linh lực ra chiêu',F(Math.round(sp.eff*100))+'% '+(spOk?'✓':'⚠ thiếu linh lực')+' <small>(cần ~'+F(Math.round(sp.D*10)/10)+'/lượt, hồi '+F(sp.ll)+')</small>',spOk?'ok':'r')
+    +(sp.n?kv('Linh lực tiêu hao mỗi lượt',F(Math.round(sp.D*10)/10)+' <small>(tổng phí các chiêu tung trong 1 lượt, ~'+F(Math.round(sp.castRate*10)/10)+' chiêu/lượt; lượt mở màn dồn tối đa '+F(Math.round(sp.burst*10)/10)+')</small>'):'')
+    +kv('Đủ linh lực ra chiêu',(sp.D<=sp.ll+1e-9&&spOk?'✓ đủ':'⚠ thiếu')+' <small>(tiêu '+F(Math.round(sp.D*10)/10)+'/lượt '+(sp.D<=sp.ll+1e-9?'≤':'>')+' hồi '+F(sp.ll)+'/lượt; tung được '+F(Math.round(sp.eff*100))+'% số chiêu đến hạn)</small>',(sp.D<=sp.ll+1e-9&&spOk)?'ok':'r')
     +(R.biDong?.ho_the?kv('Hộ thể',F(pct(R.biDong.ho_the))+'%'):'')
     +(R.biDong?.an_tuc?kv('An tức',F(R.biDong.an_tuc)):'')
     +head('Chiêu thức ('+A(P.chieu).length+')')+(skills||'<div class="sub">Không có chiêu.</div>')
     +head('Tu luyện & đột phá')
-    +kv('Tốc độ tu luyện','+'+sg(pct(tocN),pct(tocC),null,.5)+'%',clsD(tocN,tocC))
+    +kv('Tốc độ tu luyện','+'+sg(pct(tocN),pct(tocC),null,.5)+'%'+((R.biDong?.toc_do||0)-tocN>0.02?' <span class="sub">(gốc +'+F(Math.round(pct(R.biDong.toc_do)))+'%, vượt sức dẫn kinh mạch nên bị nén)</span>':''),clsD(tocN,tocC))
     +(cultN&&cultN.tuVi!=null?kv('Tu vi mỗi năm bế quan (theo game)',sg(cultN.tuVi,cultC&&cultC.tuVi!=null?cultC.tuVi:cultN.tuVi,x=>Math.round(x*100)/100,.01),cultC&&cultC.tuVi!=null?clsD(cultN.tuVi,cultC.tuVi):''):'')
     +(cultN?kv('Tỉ lệ đột phá (theo game)',sg(pct(cultN.tiLe),pct(cultC?cultC.tiLe:cultN.tiLe),x=>Math.round(x*10)/10,.05)+'%',cultC?clsD(cultN.tiLe,cultC.tiLe):''):'')
     +kv('Đột phá từ công pháp','+'+F(dp*100)+'%'+(dp>0.12?' → kẹp '+F(dpShow*100)+'% (trần của game)':''))
