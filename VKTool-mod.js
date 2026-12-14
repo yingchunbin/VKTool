@@ -1,5 +1,5 @@
 // Vạn Kiếp Trợ Thủ — bản MOD cho Vạn Kiếp Tu Tiên (cài bằng link hoặc tệp ở Cấu hình → Mods → Cài mod).
-// Build 20261214-game033-v160. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
+// Build 20261214-game033-v161. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
 (window.tuTienMods ??= []).push({
   id: 'van_kiep_tro_thu',
   ready() {
@@ -10,7 +10,7 @@
       try {
 ;(()=>{
 'use strict';
-const BUILD='20261214-game033-v160',ID='vkt2',g=window.game;
+const BUILD='20261214-game033-v161',ID='vkt2',g=window.game;
 if(!g?.state?.run||!g?.env?.content?.encounters||!g?.env?.world){alert('Game chưa sẵn sàng. Hãy vào một kiếp rồi chạy lại.');return}
 try{window.__VKT2__?.destroy?.()}catch{}
 document.getElementById(ID)?.remove();document.getElementById(ID+'-style')?.remove();document.getElementById(ID+'-fab')?.remove();
@@ -143,6 +143,8 @@ const SchoolDB=(()=>{
     if(s.nl.length)return !!(it.ngu_linh&&s.nl.includes(it.ngu_linh.loai));
     return false;
   }
+  /* game chỉ nhận phái theo ô kinh mạch khi phái có bộ lọc (tag hoặc hệ); phái ngự linh không có bộ lọc nên không thể 'được nhận' qua lưới */
+  const gridRecognized=k=>{const s=def(k);return !!(s&&(s.hasTag||s.heOnly))};
   const def=k=>{const d=db();return d?d.by[norm(k)]:undefined};
   const isTa=k=>def(k)?.duong==='ta';
   const list=()=>{const d=db();return d?d.list:[]};
@@ -162,7 +164,7 @@ const SchoolDB=(()=>{
     const l=it?.ngu_linh?.loai;return l==='thi'?'thi':l==='hon'?'quy':null;
   }
   const evilSet=()=>{const v=core('character/evilSchool')?.EVIL_SCHOOLS;return Array.isArray(v)&&v.length?v:['ma','nghich','thi','quy','doc','hop_hoan']};
-  return{db,list,def,norm,isTa,gameSchoolOf,matchItem,recognize,recognition,evilOf,evilSet,LEGACY};
+  return{db,list,def,norm,isTa,gridRecognized,gameSchoolOf,matchItem,recognize,recognition,evilOf,evilSet,LEGACY};
 })();
 const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
   const ANCHORS = {
@@ -342,6 +344,15 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
   const workNow = () => _work + (performance.now() - _yAt);
   const yieldIf = async (onP, frac, label) => { const n = performance.now(); if (n - _yAt < 200) return; _work += n - _yAt; if (onP && n - _pAt > 250) { _pAt = n; onP(frac, label); } await sleep0(); _yAt = performance.now(); };
   // Bản sao nông cho phép tính: chỉ kinhMach.manh/mastery bị ghi đè (đều gán nguyên khối) nên không cần structuredClone cả nhân vật mỗi lần chấm
+  /* Khóa món đang đeo: các mảnh bị khóa luôn được cộng vào mọi phép chấm (S.lockC = ứng viên {m,cells,key}) */
+  /* Khóa kiểu «giữ món» (S.reqIds): mọi món đang đeo phải còn trên kinh mạch VÀ còn thông; thiếu món nào bị phạt vượt xa mọi điểm khác, vị trí tự do */
+  const reqPenalty = (manh, R) => {
+    if (!S.reqIds || !S.reqIds.size) return 0;
+    let miss = 0;
+    for (const id of S.reqIds) { const i = manh.findIndex((p) => (p.m ? p.m.item : p.item) === id); if (i < 0 || !(R && R.manh && R.manh[i] && R.manh[i].thong)) miss++; }
+    return -2e6 * miss;
+  };
+  const LW = (m) => (S.lockC && S.lockC.length ? m.concat(S.lockC) : m);
   const nvFork = (nv0) => ({ ...nv0, kinhMach: { ...nv0.kinhMach } });
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const HE = { kim: 'Kim', moc: 'Mộc', thuy: 'Thủy', hoa: 'Hỏa', tho: 'Thổ', bang: 'Băng', loi: 'Lôi', phong: 'Phong', am: 'Ám', vo_sac: 'Vô sắc' };
@@ -441,9 +452,9 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     let total=0,matched=0,cTotal=0,cMatched=0;
     for(const q of manh){const it=C().items.get(q?.m?.item||q?.item);if(!it)continue;const n=q.cells?q.cells.length:(Array.isArray(it.hinh)?it.hinh.flat().filter(Boolean).length:4);total++;cTotal+=n;if(schoolMatch(school,null,null,it)){matched++;cMatched+=n}}
     const pw=Number((S.pref&&(S.pref.pathW??S.pref.w))||0);
-    const strict=pw>=2&&!(S.pref&&S.pref._rx);
+    const strict=pw>=2&&!(S.pref&&S.pref._rx)&&SchoolDB.gridRecognized(school)&&!(S.pref&&S.pref._poolMatch===0);
     const cNeed=(cTotal&&strict)?Math.ceil(cTotal*SchoolDB.recognize()-1e-9):0;
-    return{main:school,total,matched,need:0,deficit:0,cTotal,cMatched,cNeed,cDeficit:Math.max(0,cNeed-cMatched)};
+    return{main:school,total,matched,need:0,deficit:0,cTotal,cMatched,cNeed,cDeficit:Math.max(0,cNeed-cMatched),cFrac:cNeed?Math.max(0,SchoolDB.recognize()-cMatched/cTotal):0};
   }
   // Điều kiện bắt buộc của từng lối (đọc từ code game): Thể tu cần tâm pháp nhãn "the" đang thông (D4 → chiêu thể đánh bằng khí huyết);
   // lối ngự linh cần công pháp mở đúng loại ô; Kiếm tu cần kiếm ra chiêu đang thông. Thiếu thì bị trừ, đủ thì cộng — chỉ khi đã chọn theo lối.
@@ -462,7 +473,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     if(x.main==='tu_do'||x.total<2)return 0;
     const pw=Number((S.pref&&(S.pref.pathW??S.pref.w))||0);
     // Mức «Đủ phái»/«Thuần phái»: chưa đạt ngưỡng nhận phái của game là điều kiện loại (phạt vượt xa mọi điểm trận/tu luyện), càng thiếu ô càng bị phạt nặng
-    if(x.cDeficit)return -1e6-2e5*x.cDeficit;
+    if(x.cDeficit)return -1e6-6e6*x.cFrac; // theo TỈ LỆ còn thiếu (không theo số ô) để khi phái quá ít đồ, tool không co bộ về vài mảnh
     // Mức «Nghiêng về phái»: thưởng theo số ô đúng phái (không ép)
     if(pw===1)return 6000*x.cMatched*(mode==="tu"?.6:1);
     return 0;
@@ -565,7 +576,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
   function gameCult(nv){const K=S.core;if(!K||!K.kR||!K.to)return null;try{const c=gameCultCtx(nv),h=K.kR(c,{dan:[],thieuDot:0}),b=K.to(c);const tv=b&&!b.chan&&isFinite(b.tuViNam)?b.tuViNam:null;return{tiLe:isFinite(h.tiLe)&&h.tiLe>0?h.tiLe:0,tuVi:tv}}catch{return null}}
   /* Sức dẫn kinh mạch (game 0.3.1): tổng tu luyện từ mảnh vượt +60% thì bị nén dần. Dùng đúng hàm của game nếu có. */
   const tocReal=(R)=>{const t=(R&&R.biDong&&R.biDong.toc_do)||0;try{const f=S.core&&S.core.Bj;if(f&&t>0){const v=f(t);if(Number.isFinite(v))return v}}catch{}return t};
-  function makeEval(nv0,enemies,mode){const K=S.core,c=C(),cache=new Map();let refTu;return manh=>{const key=mode+'|'+manh.map(p=>p.key).sort().join('|');if(cache.has(key))return cache.get(key);const nv=nvFork(nv0);nv.kinhMach.manh=manh.map(p=>({...p.m}));applyMastery(nv);const R=K.Rt(nv,c),P=K.Vr(nv,c),mq=meridianQuality(R,P,mode),dead=mq.dead;let gc=null;if(!dead&&mode!=='danh'){if(refTu===undefined){const n0=clone(nv0);n0.kinhMach.manh=[];refTu=gameCult(n0)?.tuVi||0}gc=gameCult(nv)}let fightScore=0,wins=0;if(!dead)for(const{E}of enemies){const r=fight(P,E),hp=Math.max(0,Math.min(1,(r.khiHuyetThapNhat||0)/Math.max(1,P.khiHuyetToiDa))),dealt=Math.min(1,(r.stTa||0)*Math.max(1,r.nHiep||1)/Math.max(1,E.khiHuyetToiDa));if(r.thang){wins++;fightScore+=100+30*hp+50/Math.max(1,r.nHiep||1)}else if(r.ketQua&&r.ketQua.enemyFled){wins++;fightScore+=70+15*hp}else fightScore+=45*dealt}const toc=tocReal(R),dp=R.biDong?.dot_pha||0,ktm=(()=>{const raw=R.biDong?.khang_tam_ma||0;try{if(K.dmc&&raw>0){const v=K.dmc(raw);if(Number.isFinite(v))return v}}catch{}return raw})(),nghich=mq.nghich||0;
+  function makeEval(nv0,enemies,mode){const K=S.core,c=C(),cache=new Map();let refTu;return manh0=>{const manh=LW(manh0);const key=mode+'|'+manh.map(p=>p.key).sort().join('|');if(cache.has(key))return cache.get(key);const nv=nvFork(nv0);nv.kinhMach.manh=manh.map(p=>({...p.m}));applyMastery(nv);const R=K.Rt(nv,c),P=K.Vr(nv,c),mq=meridianQuality(R,P,mode),dead=mq.dead;let gc=null;if(!dead&&mode!=='danh'){if(refTu===undefined){const n0=clone(nv0);n0.kinhMach.manh=[];refTu=gameCult(n0)?.tuVi||0}gc=gameCult(nv)}let fightScore=0,wins=0;if(!dead)for(const{E}of enemies){const r=fight(P,E),hp=Math.max(0,Math.min(1,(r.khiHuyetThapNhat||0)/Math.max(1,P.khiHuyetToiDa))),dealt=Math.min(1,(r.stTa||0)*Math.max(1,r.nHiep||1)/Math.max(1,E.khiHuyetToiDa));if(r.thang){wins++;fightScore+=100+30*hp+50/Math.max(1,r.nHiep||1)}else if(r.ketQua&&r.ketQua.enemyFled){wins++;fightScore+=70+15*hp}else fightScore+=45*dealt}const toc=tocReal(R),dp=R.biDong?.dot_pha||0,ktm=(()=>{const raw=R.biDong?.khang_tam_ma||0;try{if(K.dmc&&raw>0){const v=K.dmc(raw);if(Number.isFinite(v))return v}}catch{}return raw})(),nghich=mq.nghich||0;
       // Code game: phản phệ đột phá = min(0.15, 0.03*diemNghich*phanPhe); trần công pháp dot_pha = 0.12 (md)
       // Điểm nghịch: mảnh tương khắc kề nhau / nằm quá nửa trên ô khắc (tooltip game)
       const phaPhe=breakPenalty(nghich,nv),dpEff=Math.min(0.12,Math.max(0,dp));
@@ -602,7 +613,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
         const floorPenalty=(toc<=0?-15000:0)+(dpEff<=0?-20000:0);
         score+=wins*500+combat*1+cult*.45+mq.score+floorPenalty-nghich*3000+filled*32+nPieces*60;
       }
-      score+=preferenceScore(manh,mode)+schoolDominanceScore(manh,mode)+pathShareScore(manh,mode);score+=schoolReqScore(nv,R);
+      score+=preferenceScore(manh,mode)+schoolDominanceScore(manh,mode)+pathShareScore(manh,mode);score+=schoolReqScore(nv,R);score+=reqPenalty(manh,R);
       for(const p of manh){const it0=C().items.get(p.m?p.m.item:p.item);if(it0&&evilBlocked(nv0,it0,S.pref&&S.pref.school))score-=4000} // đồ tà/ma chỉ dành tà tu: bộ hiện tại đang dính cũng bị trừ
       const rules=ruleAudit(nv,R),audit=meridianAudit(nv,R,P),school=schoolStats(manh);
       const out={s:score,wins,n:enemies.length,P,R,mq,enemyCount:enemies.length,rules,audit,school,parts};
@@ -724,15 +735,19 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       S.pref=S.pref||{};S.pref._refPham=Math.min(nat,mx||nat);
     }
     { // Lọc phẩm theo mức đã chọn cho TOÀN pool (trước chỉ áp khi lấp hố → đồ thấp 2–3 bậc vẫn lọt vào qua anneal)
-      const keep = pool.filter(qualFill);
+      const keep = pool.filter((id) => (S.reqIds && S.reqIds.has(id)) || qualFill(id));
       if (keep.length >= 8 || keep.length === pool.length) pool = keep; else { S.pref._gapRelaxed = pool.length - keep.length; }
     }
-    const ck = hypo + '|' + pool.join(',') + '|' + fillGap();
-    { const m0 = _candCache.get(nv0); if (m0 && m0.has(ck)) return m0.get(ck); }
-    const nvWork = hypo ? (() => {
+    if (S.reqIds && S.reqIds.size) for (const id of S.reqIds) { const it0 = c.items.get(id); if (it0 && it0.hinh && !pool.includes(id)) pool.push(id); }
+    if (S.pref) S.pref._poolMatch = (school && school !== 'tu_do') ? pool.filter((id) => SchoolDB.matchItem(school, c.items.get(id))).length : null;
+    const reqSig = S.reqIds ? [...S.reqIds].sort().join(',') : '';
+    const lockSig = reqSig + '#' + (S.lockM || []).map((m) => m.item + '@' + m.x + ',' + m.y + ',' + m.xoay).join(';');
+    const ck = hypo + '|' + pool.join(',') + '|' + fillGap() + '|' + lockSig;
+    { const m0 = _candCache.get(nv0); if (m0 && m0.has(ck)) { const r0 = m0.get(ck); S.lockC = r0.lockC || []; return r0; } }
+    const nvWork = (hypo || (S.reqIds && S.reqIds.size)) ? (() => {
       const n = clone(nv0);
       n.tuiDo = { ...(n.tuiDo || {}) };
-      for (const id of pool) n.tuiDo[id] = Math.max(n.tuiDo[id] || 0, 1);
+      for (const id of (hypo ? pool : [...S.reqIds])) n.tuiDo[id] = Math.max(n.tuiDo[id] || 0, 1);
       return n;
     })() : nv0;
     const g = K.xo(c, nvWork), cand = {};
@@ -750,7 +765,25 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
         cand[id].push({ m, cells, key });
       }
     }
-    const res = { cand, g, pool, hypo: !!hypo };
+    // Món bị khóa: tính ô chiếm của chúng, loại khỏi ứng viên (không đặt lại/dời) và loại mọi vị trí đè lên ô đã khóa
+    const lockC = [];
+    if (S.lockM && S.lockM.length) {
+      const lockCells = new Set();
+      for (const m of S.lockM) {
+        const it = c.items.get(m.item); if (!it) continue;
+        let cells = null; try { cells = K.al(g, m, it); } catch {}
+        if (!cells) continue;
+        cells.forEach((x) => lockCells.add(x));
+        lockC.push({ m: { ...m }, cells, key: m.item + ':' + m.x + ',' + m.y + ',' + m.xoay });
+      }
+      const lockIds = new Set(S.lockM.map((m) => m.item));
+      for (const id of Object.keys(cand)) {
+        if (lockIds.has(id)) { delete cand[id]; continue; }
+        cand[id] = cand[id].filter((q) => !q.cells.some((x) => lockCells.has(x)));
+      }
+    }
+    S.lockC = lockC;
+    const res = { cand, g, pool, hypo: !!hypo, lockC };
     { let m0 = _candCache.get(nv0); if (!m0) _candCache.set(nv0, m0 = new Map()); m0.set(ck, res); }
     return res;
   }
@@ -758,7 +791,8 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
   // Xếp tham lam nhanh (giống nút tự đặt của game): lần lượt đặt món + vị trí làm tăng điểm nhiều nhất.
   async function greedy(nv0, mode) {
     const K = S.core, c = C(), { cand } = await buildCandidates(nv0, !!(S.pref && S.pref.hypo));
-    const quick = (manh) => {
+    const quick = (manh0) => {
+      const manh = LW(manh0);
       const nv = nvFork(nv0); nv.kinhMach.manh = manh.map((p) => ({ ...p.m })); applyMastery(nv);
       const R = K.Rt(nv, c);
       const uy = (R.chieu || []).reduce((a, x) => a + (x.uyLuc || x.uy || 0) / 10, 0);
@@ -771,13 +805,13 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       const ngh=mq.nghich||0;
       if(mode==='tu'){
         const pack2=filled*30+(fs1.n-fs1.low*6)*40;
-        return (thongAll?0:-1e9)+w[0]*R.linhLuc+w[1]*toc+w[2]*dp+w[3]*uy+mq.score-ngh*25000+pack2+preferenceScore(manh,mode)+schoolDominanceScore(manh,mode);
+        return (thongAll?0:-1e9)+w[0]*R.linhLuc+w[1]*toc+w[2]*dp+w[3]*uy+mq.score-ngh*25000+pack2+preferenceScore(manh,mode)+schoolDominanceScore(manh,mode)+reqPenalty(manh,R);
       }
       if(mode==='can'){
         const pack2=filled*35+(fs1.n-fs1.low*6)*50;
-        return !thongAll?-1e15:w[0]*R.linhLuc+w[1]*toc+w[2]*dp+w[3]*uy+mq.score-ngh*1500+pack2+preferenceScore(manh,mode)+schoolDominanceScore(manh,mode);
+        return !thongAll?-1e15:w[0]*R.linhLuc+w[1]*toc+w[2]*dp+w[3]*uy+mq.score-ngh*1500+pack2+preferenceScore(manh,mode)+schoolDominanceScore(manh,mode)+reqPenalty(manh,R);
       }
-      return w[0]*R.linhLuc+w[1]*toc+w[2]*dp+w[3]*uy+mq.score+(thongAll?0:-1e9)-ngh*30+pack*4+preferenceScore(manh,mode)+schoolDominanceScore(manh,mode)+pathShareScore(manh,mode);
+      return w[0]*R.linhLuc+w[1]*toc+w[2]*dp+w[3]*uy+mq.score+(thongAll?0:-1e9)-ngh*30+pack*4+preferenceScore(manh,mode)+schoolDominanceScore(manh,mode)+pathShareScore(manh,mode)+reqPenalty(manh,R);
     };
     let cur = [], curS = quick(cur);
     const school=S.pref?.school||'tu_do';
@@ -1211,7 +1245,8 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       const cnd=(cand[m.item]||[]).find(x=>x.m.x===m.x&&x.m.y===m.y&&x.m.xoay===m.xoay);
       if(cnd)cur.push(cnd); else usedIds.delete(m.item);
     }
-    const evalN=(manh)=>{
+    const evalN=(manh0)=>{
+      const manh=LW(manh0);
       const nv=nvFork(nv0);nv.kinhMach.manh=manh.map(p=>({...p.m}));
       const R=K.Rt(nv,c),P=K.Vr(nv,c);
       const dead=(R.manh||[]).filter(x=>x&&!x.thong).length;
@@ -1379,8 +1414,21 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
   async function optimizeOne(nv,mode,iters,onProg,seeds){
     await ensureCore();S.abort=false;if(S.pref)S.pref._mode=mode;
     const nv0=clone(nv);nv0.kinhMach.manh=[];
+    S.lockM=null;S.lockC=null;S.reqIds=null;
     await buildCandidates(nv0,!!(S.pref&&S.pref.hypo)); // đặt phẩm chuẩn (_refPham) TRƯỚC khi chấm bộ hiện tại — trước đây chấm bằng giá trị cũ/chưa đặt nên bộ hiện tại được tính điểm "lấp ô" cho cả món thấp phẩm
     const current=evalCurrent(nv,mode);
+    // Khóa món đang đeo (chỉ tính các mảnh đang thông). Mức 1 «giữ món»: món phải còn trên kinh mạch, vị trí tự do. Mức 2 «giữ món + vị trí»: cố định chỗ cũ, chỉ xếp thêm vào ô trống.
+    S.reqIds=null;
+    const lockMode=Number(S.pref&&S.pref.lock)||0;
+    if(lockMode){
+      const th=A(nv.kinhMach?.manh).filter((m,i)=>current.R?.manh?.[i]?.thong);
+      S.pref._lockN=th.length;
+      if(th.length){
+        if(lockMode===1){S.reqIds=new Set(th.map(m=>m.item));await buildCandidates(nv0,!!(S.pref&&S.pref.hypo))}
+        else{S.lockM=th.map(m=>({item:m.item,x:m.x,y:m.y,xoay:m.xoay}));await buildCandidates(nv0,!!(S.pref&&S.pref.hypo))}
+      }
+    }else if(S.pref)S.pref._lockN=0;
+    const lockIds=new Set(A(S.lockM).map(m=>m.item));
     const mark=()=>{};
     onProg?.(.01,'Xếp nền');
     let seed=await greedy(nv0,mode);
@@ -1421,9 +1469,11 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       {manh:polished,e:ev(pack(polished))},
       {manh:setted,e:ev(pack(setted))},
       ...(polPacked?[{manh:polPacked,e:ev(pack(polPacked))}]:[]),
-      ...A(seeds).filter(x=>A(x).length).map(x=>({manh:x,e:ev(pack(x))}))
+      ...A(seeds).filter(x=>A(x).length).map(x=>{const y=lockIds.size?x.filter(m=>!lockIds.has(m.item)):x;return{manh:y,e:ev(pack(y))}})
     ].sort((x,y)=>y.e.s-x.e.s);
     let best={manh:scored[0].manh,score:scored[0].e.s,s:scored[0].e.s,wins:scored[0].e.wins,n:enemies.length,P:scored[0].e.P,R:scored[0].e.R,mq:scored[0].e.mq,rules:scored[0].e.rules,audit:scored[0].e.audit,hypo:!!(S.pref&&S.pref.hypo)};
+    // Tắt khóa để chấm lại bộ ĐẦY ĐỦ (món khóa + món mới) bằng đúng phép chấm thường
+    if(S.lockM&&S.lockM.length){best.manh=[...best.manh,...S.lockM.map(m=>({...m}))];S.lockC=null}
     best=stripDead(nv,best,mode);
     const e2=ev(pack(best.manh));
     best={...best,score:e2.s,s:e2.s,wins:e2.wins,P:e2.P,R:e2.R,mq:e2.mq,rules:e2.rules,audit:e2.audit,
@@ -1444,7 +1494,8 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       if(out[mode]?.best){
         out[mode].best.hypo=hypo;
         const bag=nv.tuiDo||{};
-        const need=A(out[mode].best.manh).map(m=>m.item).filter(id=>(bag[id]||0)<1);
+        const eqNow=new Set(A(nv.kinhMach?.manh).map(m=>m&&m.item));
+        const need=A(out[mode].best.manh).map(m=>m.item).filter(id=>(bag[id]||0)<1&&!(S.pref&&S.pref.lock&&eqNow.has(id)));
         out[mode].best.missing=[...new Set(need)];
       }
       if(S.abort)break;
@@ -1459,6 +1510,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
         }catch{}
       }
     }
+    S.lockM=null;S.lockC=null;S.reqIds=null;
     S.results=out;return out;
   }
   function missingForManh(manh){
@@ -2944,7 +2996,8 @@ function buildResultHtml(){
     if(rec.best)line='Game nhận: <b>'+E(nm(rec.best))+'</b> ('+F(rec.share*100)+'% ô thông)';
     else line='Chưa phái nào đạt '+need+'%'+(rec.top?' (cao nhất: '+E(nm(rec.top))+' '+F(rec.share*100)+'%)':'');
     let ok=true,tail='';
-    if(want){ok=rec.best===want;tail=ok?' ✓ đúng phái đã chọn':' ⚠ chưa đạt '+need+'% của «'+E(nm(want))+'»'+((rec.shares[want]||0)>0?' (đang '+F((rec.shares[want]||0)*100)+'%)':'')}
+    if(want&&!SchoolDB.gridRecognized(want)){ok=true;tail=' · game không nhận «'+E(nm(want))+'» qua ô kinh mạch (phái này không có bộ lọc đồ); tool chỉ ưu tiên đồ ngự linh phù hợp'}
+    else if(want){ok=rec.best===want;tail=ok?' ✓ đúng phái đã chọn':' ⚠ chưa đạt '+need+'% của «'+E(nm(want))+'»'+((rec.shares[want]||0)>0?' (đang '+F((rec.shares[want]||0)*100)+'%)':'')}
     return kv('Phái game sẽ nhận',line+tail,ok?'ok':'r')
       +kv('Đường tu',F(ps.shareEvil*100)+'% ô tà → '+(ps.path==='ta'?'Tà đạo':'Chính đạo')+(ps.okAlign?'':' ⚠ lệch hướng đã chọn'),ps.okAlign?'ok':'r');
   }catch(e){return''}})();
@@ -3043,7 +3096,9 @@ VIEWS.build=()=>{
   body.innerHTML='<div class="panel"><b style="color:var(--gold)">Kinh mạch · Lối build</b>'
     +'<div class="sub">Chọn phái (đọc từ game) + cách theo phái + mức tính + mức lấp hố. Thông số nhân vật đọc tự động.</div>'
     +'<div class="bar" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+schoolSel+wSel+itSel+gapSel+'</div>'
-    +'<div class="sub" style="margin-top:6px">'+(pathK?E(PATH_HINT()[pathW]||''):'Chưa chọn phái: tool chỉ xét sức mạnh.')+'</div>'
+    +'<div class="sub" style="margin-top:8px"><b>Món đang đeo</b> ('+A(nv.kinhMach?.manh).length+' món trên kinh mạch hiện tại)</div>'
+    +'<select id="b-lock" class="grow" style="margin-top:4px" title="Chỉ tính các món đang thông mạch; món đứt mạch không được giữ">'+[['0','Không khóa — tool tự chọn lại toàn bộ'],['1','Giữ các món đang đeo — được dời chỗ, xếp lại cho tối ưu'],['2','Giữ món và vị trí — chỉ lấp thêm vào ô trống']].map(([v,t])=>'<option value="'+v+'" '+(String(bld.lock||0)===v?'selected':'')+'>'+E(t)+'</option>').join('')+'</select>'
+    +'<div class="sub" style="margin-top:6px">'+(pathK?E(PATH_HINT()[pathW]||'')+(SchoolDB.gridRecognized(pathK)?'':' <b>Lưu ý:</b> game không nhận phái này qua ô kinh mạch nên các mức ≥ «Đủ phái» chỉ ưu tiên đồ ngự linh phù hợp.'):'Chưa chọn phái: tool chỉ xét sức mạnh.')+'</div>'
     +'<div class="sub" style="margin-top:6px">Phái hợp thể chất/linh căn: '+(fitLine||'—')+'</div></div>'
     +'<div class="panel"><div class="sub" style="line-height:1.55">'
     +'<div><b>Thông số đang áp dụng</b></div>'
@@ -3078,6 +3133,7 @@ VIEWS.build=()=>{
   };
   $(body,'#b-school')&&($(body,'#b-school').onchange=()=>{syncPath();VIEWS.build()});
   $(body,'#b-pw')&&($(body,'#b-pw').onchange=()=>{syncPath();VIEWS.build()});
+  $(body,'#b-lock')&&($(body,'#b-lock').onchange=()=>{bld.lock=+$(body,'#b-lock').value});
   $(body,'#b-it')&&($(body,'#b-it').onchange=()=>{bld.iters=+$(body,'#b-it').value});
   $(body,'#b-gap')&&($(body,'#b-gap').onchange=()=>{bld.fillGap=+$(body,'#b-gap').value});
   $$(body,'[data-br]').forEach(el=>el.onclick=()=>{bld.buildR=+el.dataset.br;VIEWS.build()});
@@ -3094,13 +3150,14 @@ VIEWS.build=()=>{
     p.hypo=!!hypo;
     p.fillGap=Number.isFinite(bld.fillGap)?bld.fillGap:2;
     p.pathW=bld.path.w||0;
+    p.lock=Number(bld.lock)||0;
     bld.hypo=!!hypo;
     bld.busy=true;bld.msg=hypo?'Đang xếp giả định (toàn đồ game)…':'Đang chuẩn bị…';VIEWS.build();
     const msg=()=>$(body,'#b-msg'),bar=()=>$(body,'#b-bar');
     try{
       await BuildEngine.ensureCore(x=>{if(msg())msg().textContent=x});
       bld.results=await BuildEngine.optimizeThree(p,bld.iters,(f,m,l)=>{if(bar())bar().style.width=Math.round(f*100)+'%';if(msg())msg().textContent=(MODES.find(x=>x[0]===m)?.[1]||'')+' · '+l+' · '+Math.round(f*100)+'%'});
-      bld.msg=(hypo?'Xong giả định. Món còn thiếu hiện ở bên dưới kèm nút Đặt hàng; có đủ đồ trong túi thì xếp vào bộ được.':'Xong. Chọn hướng, bấm xếp vào bộ 1/2/3 hoặc xếp cả 3 bộ.')+((!hypo&&p.school&&p.school!=='tu_do'&&p._nBag!=null&&p._nBag<4&&!p._relaxed)?(' Túi chỉ có '+p._nBag+' món thuộc phái này nên khó đạt ngưỡng nhận phái — thử «Phân tích giả định» để biết nên mua món nào.'):'')+(p._relaxed?(' Phái này chỉ có '+p._relaxed+' món dùng được ở cảnh giới này — đã nới từ «Thuần phái» về «Nghiêng về phái» để không bỏ trống kinh mạch.'):'');
+      bld.msg=(hypo?'Xong giả định. Món còn thiếu hiện ở bên dưới kèm nút Đặt hàng; có đủ đồ trong túi thì xếp vào bộ được.':'Xong. Chọn hướng, bấm xếp vào bộ 1/2/3 hoặc xếp cả 3 bộ.')+((p.school&&p.school!=='tu_do'&&bld.path.w>=2&&SchoolDB.gridRecognized(p.school)&&p._poolMatch===0)?(' Game chưa có món nào của «'+E(SchoolDB.def(p.school)?.ten||p.school)+'» ở cảnh giới này nên không thể đạt ngưỡng nhận phái.'):'')+((p.school&&p.school!=='tu_do'&&!SchoolDB.gridRecognized(p.school))?(' Game không nhận «'+E(SchoolDB.def(p.school)?.ten||p.school)+'» theo ô kinh mạch; chỉ ưu tiên đồ ngự linh phù hợp.'):'')+((!hypo&&p.school&&p.school!=='tu_do'&&p._nBag!=null&&p._nBag<4&&!p._relaxed)?(' Túi chỉ có '+p._nBag+' món thuộc phái này nên khó đạt ngưỡng nhận phái — thử «Phân tích giả định» để biết nên mua món nào.'):'')+((p.lock&&p._lockN&&p.school&&p.school!=='tu_do'&&bld.path.w>=2&&SchoolDB.gridRecognized(p.school))?' Lưu ý: món đang đeo chiếm nhiều ô nên có thể không đủ ngưỡng nhận phái — xem dòng «Phái game sẽ nhận»; muốn đủ phái hãy bỏ khóa hoặc chọn «Nghiêng về phái».':'')+(p.lock?(p._lockN?(p.lock===1?(' Đã giữ '+p._lockN+' món đang đeo (được dời chỗ).'):(' Đã khóa '+p._lockN+' món đang đeo tại vị trí cũ.')):' Không có món nào đang thông để khóa.'):'')+(p._relaxed?(' Phái này chỉ có '+p._relaxed+' món dùng được ở cảnh giới này — đã nới từ «Thuần phái» về «Nghiêng về phái» để không bỏ trống kinh mạch.'):'');
     }catch(e){console.error(e);bld.msg='Chưa tính được: '+(e?.message||e)}
     finally{bld.busy=false;if(ui.tab==='build'&&ui.isOpen)VIEWS.build()}
   };
