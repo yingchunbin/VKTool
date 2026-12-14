@@ -1,5 +1,5 @@
 // Vạn Kiếp Trợ Thủ — bản MOD cho Vạn Kiếp Tu Tiên (cài bằng link hoặc tệp ở Cấu hình → Mods → Cài mod).
-// Build 20261213-game033-v158. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
+// Build 20261214-game033-v159. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
 (window.tuTienMods ??= []).push({
   id: 'van_kiep_tro_thu',
   ready() {
@@ -10,7 +10,7 @@
       try {
 ;(()=>{
 'use strict';
-const BUILD='20261213-game033-v158',ID='vkt2',g=window.game;
+const BUILD='20261214-game033-v159',ID='vkt2',g=window.game;
 if(!g?.state?.run||!g?.env?.content?.encounters||!g?.env?.world){alert('Game chưa sẵn sàng. Hãy vào một kiếp rồi chạy lại.');return}
 try{window.__VKT2__?.destroy?.()}catch{}
 document.getElementById(ID)?.remove();document.getElementById(ID+'-style')?.remove();document.getElementById(ID+'-fab')?.remove();
@@ -321,7 +321,8 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     const out=[];
     const selfCg=Math.max(0,Number(cg)||0);
     // cùng cảnh giới: 4 tiểu cảnh giới
-    const sameTcs=[0,1,2,3];
+    let nTc=3;try{if(typeof tieuTop==='function')nTc=tieuTop()}catch{}
+    const sameTcs=Array.from({length:nTc+1},(_,i)=>i);
     // hơn 1 cảnh giới: chỉ tiểu cảnh đầu
     const higherTcs=[0];
     for(const [id,def] of picked){
@@ -2111,6 +2112,7 @@ function syncNav(){const m=iconMode();if(ui._navMode!==m){ui._navMode=m;$$(navEl
 
 const hdrSub=()=>{const r=run(),i=info(r.viTri);const cg=C.canhGioi?.get?.(me().canhGioi)?.ten;return`Năm ${F(Math.floor(r.nam))} · ${T(i?.ten||'')}`};
 function render(){
+  try{gameTablesSync()}catch{}
   if(!ui.isOpen)return;
   const keep=body.scrollTop;$(panel,'#'+ID+'-sub').textContent=hdrSub();
   ui._sig=null;const fn=VIEWS[ui.tab]||VIEWS.quest;fn();syncNav();body.scrollTop=keep;
@@ -2412,7 +2414,7 @@ function mapHunt(id){
   }catch{}
   D.hunt.set(id,out);return out;
 }
-const capIdx=c=>Math.max(0,Math.min(5,Math.floor((Number(c)||0)+1e-9)));
+const capIdx=c=>Math.max(0,Math.min(cgTop(),Math.floor((Number(c)||0)+1e-9)));
 const capLabel=c=>{const k=capIdx(c);return cgTen(k)+(Number.isFinite(c)?` (${F(Math.round(c*10)/10)})`:'')};
 function placeCard(it,extra=''){
   const rc=reach(it.id),dg=danger(it.id),here=run().viTri===it.id;
@@ -2527,7 +2529,7 @@ VIEWS.map=()=>{
   const loaiSel=loais.length>1?`<label>Loại nơi<select id="mp-loai"><option value="all">Mọi loại</option>${loais.map(l=>`<option value="${l}" ${mapSt.loai===l?'selected':''}>${E(MAP_LOAI[l])}</option>`).join('')}</select></label>`:'';
   const panelF=mapSt.filtOpen?`<div class="fpanel">
     <div class="fsec"><div class="ft">Vị trí</div><div class="frow"><label>Quốc gia<select id="mp-qg"><option value="all">Mọi quốc gia</option>${qgs.map(([k,n])=>`<option value="${E(k)}" ${mapSt.qg===k?'selected':''}>${E(n)}</option>`).join('')}</select></label>${loaiSel}</div></div>
-    <div class="fsec"><div class="ft">Độ khó của vùng <span class="sub">(cấp nền = cảnh giới của vùng)</span></div><div class="hrow wrap">${[['all','Mọi cấp'],...[0,1,2,3,4,5].map(k=>[String(k),cgTen(k)])].map(([k,n])=>`<button class="chip ${String(mapSt.lv)===k?'on':''}" data-mlv="${k}">${E(n)}</button>`).join('')}<button class="chip ${mapSt.safe?'on':''}" id="mp-safe" title="Không cao hơn bạn quá nửa cảnh giới">Chỉ nơi vừa sức</button></div></div>
+    <div class="fsec"><div class="ft">Độ khó của vùng <span class="sub">(cấp nền = cảnh giới của vùng)</span></div><div class="hrow wrap">${[['all','Mọi cấp'],...cgRange(0).map(k=>[String(k),cgTen(k)])].map(([k,n])=>`<button class="chip ${String(mapSt.lv)===k?'on':''}" data-mlv="${k}">${E(n)}</button>`).join('')}<button class="chip ${mapSt.safe?'on':''}" id="mp-safe" title="Không cao hơn bạn quá nửa cảnh giới">Chỉ nơi vừa sức</button></div></div>
     ${isFarm?`<div class="fsec"><div class="ft">Săn yêu</div><div class="hrow wrap"><button class="chip ${mapSt.left?'on':''}" id="mp-left">Còn lượt săn</button><button class="chip ${mapSt.clan?'on':''}" id="mp-clan">Có tộc yêu bản địa</button></div></div>`:''}
   </div>`:'';
   ui._mapSig=[mapSt.sub,mapSt.q,mapSt.qg,mapSt.sort,mapSt.lv,mapSt.loai,mapSt.kind,idxBusy,mapSt.safe,mapSt.left,mapSt.clan,mapSt.n,mapSt.filtOpen,rows.length,shown.map(x=>x.id).join(',')].join('|');
@@ -2560,7 +2562,17 @@ const realmCard=r=>{
   const reachTag=gateTag+(r.ok?(r.openNow?'<span class="tag g">Tới kịp khi cửa còn mở</span>':(r.wait>0?`<span class="tag o">Nên khởi hành sau ${fmtTime(r.wait)} để tới đúng lúc mở</span>`:'<span class="tag g">Tới nơi vừa lúc mở cửa</span>')):`<span class="tag r">${E(r.why||'Không tới kịp')}</span>`);
   return`<article class="card ${r.openNow?'':'late'}" data-slot="${E(r.slot)}" data-title="${E(r.title)}"><div class="ico nd">${sealIco('門',34)}</div><div><b>${E(r.title)}</b><small>${E(r.kind)}${r.country?' · '+E(r.country):''}</small></div><div class="side" style="color:${r.openNow?'var(--jade)':'var(--amber)'}"><b style="color:inherit;font-size:14px">${E(big)}</b><small>${r.openNow?'':'năm '+Math.floor(r.openYear)}</small></div><div class="tags">${reachTag}${r.cgName?`<span class="tag ${r.cgDiff>=2?'r':r.cgDiff>=1?'o':r.cgDiff<=-1?'g':''}">Cấp nền: ${E(r.cgName)}${r.cgDiff!=null?(r.cgDiff>0?' · cao hơn ngươi '+r.cgDiff+' cảnh':r.cgDiff<0?' · thấp hơn ngươi '+(-r.cgDiff)+' cảnh':' · ngang cảnh giới'):''}</span>`:''}${r.danger?`<span class="tag ${r.danger.rank>=2?'r':r.danger.rank>=1?'o':'g'}">${E(r.danger.label||'')}</span>`:''}${r.winSpan!==null?`<span class="tag">Mỗi lần mở ${fmtTime(r.winSpan)}</span>`:''}${r.period?`<span class="tag">Chu kỳ ${fmtTime(r.period)}</span>`:''}${N(r.travel)?`<span class="tag">Đi ${r.est?'khoảng ':''}${fmtTime(r.travel)} · ${r.est?'~':''}${fmtMiles(r.miles)}</span>`:''}${r.danger.rank>=1?`<span class="tag ${r.danger.rank>=2?'r':''}">${r.danger.label}</span>`:''}</div><div class="acts"><button class="btn" data-act="view">Xem bản đồ</button><button class="btn pri" data-act="go">Đường đi an toàn</button></div></article>`;
 };
-const STAT_VN={than_thuc:'thần thức',ngo_tinh:'ngộ tính',dao_tam:'đạo tâm',khi_van:'khí vận',can_cot:'căn cốt',than_phap:'thân pháp'},TERRAIN_VN={di_tich:'Di tích',son_thuy:'Sơn thủy',hoang_da:'Hoang dã'};
+const STAT_VN0={than_thuc:'thần thức',ngo_tinh:'ngộ tính',dao_tam:'đạo tâm',khi_van:'khí vận',can_cot:'căn cốt',than_phap:'thân pháp'},TERRAIN_VN={di_tich:'Di tích',son_thuy:'Sơn thủy',hoang_da:'Hoang dã'};
+/* tên chỉ số: ưu tiên bảng thuật ngữ của chính game (tn.<khóa>), thiếu thì dùng bảng dự phòng, rồi mới tới khóa thô */
+const STAT_VN=new Proxy(STAT_VN0,{get(t,k){if(typeof k!=='string')return t[k];let v;try{v=T(C.thuatNgu?.get?.('tn.'+k)?.ten||'')}catch{}return v||t[k]}});
+/* nhãn "bị động" của bộ trang bị: SCALAR_DEFS của game (nhãn + đơn vị) → tự theo khi game thêm loại mới */
+const prettyKey=k=>{let v;try{v=T(C.thuatNgu?.get?.('tn.'+k)?.ten||'')}catch{}return v||STAT_VN0[k]||String(k).replace(/_/g,' ')};
+const bdLabel=(k,v)=>{
+  const d=(_gx('SCALAR_DEFS')||{})[k];
+  if(d&&typeof v==='number'){let lab=String(T(d.label||k)).toLowerCase();return lab+' '+(d.unit==='pct'?(v>=0?'+':'')+F(Math.round(v*1000)/10)+'%':(v>=0?'+':'')+F(v))}
+  if(v&&typeof v==='object')return prettyKey(k)+': '+Object.entries(v).map(([a,b])=>prettyKey(a)+' '+(typeof b==='number'?(b>=0?'+':'')+F(Math.round(b*100)/100):String(b))).join(', ');
+  return prettyKey(k)+' '+(typeof v==='number'?F(Math.round(v*1000)/1000):String(v));
+};
 const checkVn=s=>String(s||'').replace(/[a-z_]+/g,m=>STAT_VN[m]||m.replace(/_/g,' '));
 const treasureWaitCard=r=>{
   const state=r.done?'Đã lấy':r.exhausted?'Hết lượt':r.cd>0?`Mở lại sau ${fmtTime(r.cd)}`:'Chưa xuất hiện';
@@ -2800,7 +2812,8 @@ function buildResultHtml(){
     for(const [id,th] of onGrid){const sid=C.setOfItem?.get?.(id);if(!sid)continue;if(th)cnt[sid]=(cnt[sid]||0)+1;else if(!(sid in cnt))cnt[sid]=0}
     const bits=[];
     const TX={toc_do:['tốc độ tu luyện',x=>'+'+F(x*100)+'%'],dot_pha:['đột phá',x=>'+'+F(x*100)+'%'],khi_huyet:['khí huyết',x=>'+'+F(x*100)+'%'],ho_the:['hộ thể',x=>'+'+F(x*100)+'%'],khang_tam_ma:['kháng tâm ma',x=>'+'+F(x*100)+'%'],an_tuc:['an tức',x=>'+'+F(x)]};
-    const EFN={poison:['Trúng độc',5],burn:['Thiêu đốt',5],bleed:['Xuất huyết',5],empower:['Cường hóa quyền cước',1],chill:['Hàn khí',3],haste:['Ngự phong',1],sunder:['Phá giáp',2],decay:['Tuyệt hồi',2],regen:['Hồi xuân',1],shieldBreak:['Phá thuẫn',1],cleanse:['Tịnh hóa',1],endure:['Bất khuất',1],detonate:['Dẫn bạo',1],steal:['Đoạt linh',1]};
+    const EFN0={poison:['Trúng độc',5],burn:['Thiêu đốt',5],bleed:['Xuất huyết',5],empower:['Cường hóa quyền cước',1],chill:['Hàn khí',3],haste:['Ngự phong',1],sunder:['Phá giáp',2],decay:['Tuyệt hồi',2],regen:['Hồi xuân',1],shieldBreak:['Phá thuẫn',1],cleanse:['Tịnh hóa',1],endure:['Bất khuất',1],detonate:['Dẫn bạo',1],steal:['Đoạt linh',1]};
+    const EFN=new Proxy(EFN0,{get(t,k){if(typeof k!=='string')return t[k];try{const r=(_gx('STATUS_RULES')||{})[k];if(r&&r.name)return[T(r.name),Number(r.maxStack)||1]}catch{}return t[k]}});
     const pc=x=>Math.round((x==null?1:x)*100);
     const efVn=e=>{const k=e.kind,nm=e.kind==='mark'?(e.markName||{loi_an:'Lôi ấn',huyet_an:'Huyết ấn',hon_an:'Hồn ấn'}[e.mark]||'Ấn ký'):(EFN[k]?EFN[k][0]:k),all=e.scope==='allies';
       if(k==='chill')return nm+' · '+pc(e.chance)+'% · '+e.turns+' lượt · gây −'+Math.round((e.ratio||0)*0.5*100)+'% mỗi tầng · 3 tầng thì đóng băng';
@@ -2813,9 +2826,15 @@ function buildResultHtml(){
       if(k==='endure')return nm+' · '+(all?'cả phe':'bản thân')+' · '+e.turns+' lượt · hộ thể +'+pc(e.ratio==null?0.2:e.ratio)+'%, đỡ một đòn chết (mỗi trận một lần)';
       if(k==='decay')return nm+' · '+pc(e.chance)+'% · '+e.turns+' lượt · mục tiêu hồi khí huyết −'+pc(e.ratio)+'% mỗi tầng';
       if(k==='regen')return nm+' · '+(all?'cả phe':'bản thân')+' · '+e.turns+' lượt · hồi khí huyết mỗi lượt';
-      return nm+' · '+pc(e.chance)+'% · '+e.turns+' lượt · tối đa '+(EFN[k]?EFN[k][1]:1)+' tầng'};
+      if(k==='slow')return nm+' · '+pc(e.chance)+'% · '+e.turns+' lượt · chiêu địch đang hồi bị chậm thêm (mỗi lần vào hồi chỉ chậm một lần)';
+      if(k==='afterimage')return nm+' · '+(all?'cả phe':'bản thân')+' · giảm '+pc(e.ratio)+'% đòn đánh một mục tiêu kế tiếp';
+      if(k==='charge')return nm+' · bản thân · chiêu công kế tiếp nhân thêm '+pc(e.ratio)+'% sát thương trực tiếp';
+      if(k==='reflect')return nm+' · bản thân'+(e.turns!=null?' · '+e.turns+' lượt':'')+' · trả lại sát thương cho kẻ đánh trúng'+(e.ratio!=null?' ('+pc(e.ratio)+'%)':'');
+      /* hiệu ứng lạ (game thêm sau này): chỉ ghi những trường có thật, không bịa số */
+      const st=EFN[k];
+      return nm+(e.chance!=null?' · '+pc(e.chance)+'%':'')+(all?' · cả phe':'')+(e.turns!=null?' · '+e.turns+' lượt':'')+(e.ratio!=null?' · tỉ lệ '+pc(e.ratio)+'%':'')+(e.count!=null?' · '+e.count+' hiệu ứng':'')+(st&&st[1]>1?' · tối đa '+st[1]+' tầng':'')};
     const SCN={single:'đơn mục tiêu',spread:'lan',all:'toàn bộ địch',self:'bản thân',allies:'đồng đội'};
-    const effTxt=(ef,tt)=>{const o=[];const bd=ef.bi_dong||{};for(const[k,v]of Object.entries(bd)){if(k==='chi_so'){for(const[k2,v2]of Object.entries(v||{}))o.push(E(STAT_VN[k2]||k2)+' +'+F(v2))}else if(TX[k])o.push(TX[k][0]+' '+TX[k][1](v));else o.push(E(k)+' '+F(v))}
+    const effTxt=(ef,tt)=>{const o=[];const bd=ef.bi_dong||{};for(const[k,v]of Object.entries(bd)){if(k==='chi_so'){for(const[k2,v2]of Object.entries(v||{}))o.push(E(STAT_VN[k2]||k2)+' +'+F(v2))}else if((_gx('SCALAR_DEFS')||{})[k]||!TX[k])o.push(E(bdLabel(k,v)));else o.push(TX[k][0]+' '+TX[k][1](v))}
       const cb=ef.chieu_bo;if(cb){const q=[];if(cb.uy)q.push('uy lực +'+F(cb.uy*100)+'%');if(cb.phi)q.push('phí −'+F(cb.phi*100)+'%');if(cb.hoi)q.push('hồi −'+cb.hoi+' lượt');A(cb.effects).forEach(x=>q.push(E(efVn(x))));if(q.length)o.push('Chiêu của bộ: '+q.join(', '))}
       const ch=ef.chieu;if(ch){const q=[E(DANG_NAME[ch.dang]||ch.dang||''),'uy '+F(ch.uy)];const sc=ch.scope||(ch.dang==='thu'||ch.dang==='hoi_phuc'?'self':'single');q.push('phạm vi '+(SCN[sc]||sc));if(ch.controlTurns)q.push('khống chế '+ch.controlTurns+' lượt'+(ch.controlChance!=null?' ('+pc(ch.controlChance)+'%)':''));if(ch.shieldTurns)q.push('thuẫn '+ch.shieldTurns+' lượt');if(ch.devour)q.push('nuốt');A(ch.effects).forEach(x=>q.push(E(efVn(x))));
         o.push('Chiêu hợp kích «'+E(String(T(ch.ten||'')))+'»: tự phát sau mỗi '+(tt||3)+' chiêu của bộ — '+q.join(' · '))}
@@ -2868,7 +2887,7 @@ function buildResultHtml(){
 VIEWS.build=()=>{
   const p=bld.pref;
   const nv=me();
-  const R0=Math.max(0,Math.min(5,Number(nv.canhGioi)||0));
+  gameTablesSync();const R0=Math.max(0,Math.min(cgTop(),Number(nv.canhGioi)||0));
   if(!bld.path)bld.path={k:(p.school&&p.school!=='tu_do')?p.school:'',w:(p.school&&p.school!=='tu_do')?1:0};
 
   const lc=nv.linhCan||{};
@@ -2894,7 +2913,7 @@ VIEWS.build=()=>{
   const wSel='<select id="b-pw" class="grow">'+PATH_MUC.map(([v,t])=>'<option value="'+v+'" '+(String(pathW)===v?'selected':'')+'>'+E(t)+'</option>').join('')+'</select>';
   const gapSel='<select id="b-gap" class="grow" title="Đồ thấp phẩm hơn mức này (so với phẩm chuẩn của cảnh giới) không được nhét chỉ để lấp ô trống">'+[['1','Lấp hố: sát phẩm (−1)'],['2','Lấp hố: −2 phẩm'],['3','Lấp hố: −3 phẩm'],['9','Lấp hố: không giới hạn']].map(([k,n])=>'<option value="'+k+'" '+(String(bld.fillGap??2)===k?'selected':'')+'>'+n+'</option>').join('')+'</select>';
   const itSel='<select id="b-it" class="grow">'+[['400','Nhanh'],['900','Cân bằng'],['1600','Tính kỹ'],['2800','Rất kỹ']].map(([k,n])=>'<option value="'+k+'" '+(String(bld.iters)===k?'selected':'')+'>'+n+'</option>').join('')+'</select>';
-  const rSel='<div class="chips" style="flex-wrap:wrap;margin:6px 0">'+[1,2,3,4,5].map(r=>'<button type="button" class="chip '+(r===R?'on':'')+'" data-br="'+r+'">'+E(cgTen(r))+(r===R0?' · hiện':'')+'</button>').join('')+'</div>';
+  const rSel='<div class="chips" style="flex-wrap:wrap;margin:6px 0">'+cgRange(1).map(r=>'<button type="button" class="chip '+(r===R?'on':'')+'" data-br="'+r+'">'+E(cgTen(r))+(r===R0?' · hiện':'')+'</button>').join('')+'</div>';
 
   let picksHtml='';
   if(curB){
@@ -3807,6 +3826,35 @@ function coreContext(){const K=BuildEngine.core,r=structuredClone(run()),meta=st
    Tu vi dư khi đã đầy dồn vào bình cảnh ×0,1 (bế quan cũng lấp dần); đan phá chướng / lựa chọn "co_duyen_binh_canh" trong sự kiện cộng thẳng L9t[cảnh]×giá trị của bình cảnh.
    Sự kiện trên bản đồ chọn theo loại nơi (tags.noi ~ id/nhóm của loại nơi), địa hình, cấp nền, quốc gia…, cảnh giới; khi đang ở ngưỡng bình cảnh sự kiện co_duyen được ×3 trọng số (CO_DUYEN_WEIGHT_AT_GATE), co_duyen/ky_van ×0,6. */
 const BC_HDN=[0,0,.15,.1,.1,.1],BC_CDN=[0,.5,0,0,0,0],BC_L9T=[0,.3,.3,.2,.15,.1];
+/* ───────── Bảng theo cảnh giới: đọc thẳng từ game (tự mở rộng khi game thêm cảnh giới mới) ─────────
+   Giá trị cứng ở trên chỉ là dự phòng nếu game đổi tên/di dời hằng số. */
+const _gx=(()=>{let idx=null;const build=()=>{idx=Object.create(null);try{const c=window.tuTien.core;for(const k of Object.keys(c)){const m=c[k];if(!m||typeof m!=='object')continue;let ks;try{ks=Object.keys(m)}catch{continue}for(const n of ks){if(!(n in idx))idx[n]=k}}}catch{}};
+  return n=>{try{if(!idx)build();let k=idx[n];if(!k){build();k=idx[n]}if(!k)return undefined;return window.tuTien.core[k][n]}catch{return undefined}}})();
+const _fit=(arr,n)=>{arr=A(arr).map(Number);if(!arr.length)return arr;while(arr.length<n)arr.push(arr[arr.length-1]);return arr};
+let _rsig='';
+function gameTablesSync(){
+  try{
+    const list=_gx('CANH_GIOI');
+    if(!Array.isArray(list)||!list.length)return false;
+    const sig=list.length+'|'+list.map(r=>r&&r.id).join(',');
+    if(sig===_rsig)return true;
+    _rsig=sig;const n=list.length;
+    const nm=list.map((r,i)=>T(r&&r.ten||'')||CG_TEN[i]||('Cảnh '+i));
+    REALMS.splice(0,REALMS.length,...nm);
+    const tho=list.map(r=>Number(r&&r.thoNguyen));
+    if(tho.every(Number.isFinite))BASE_LIFE.splice(0,BASE_LIFE.length,...tho);
+    const st=_gx('TIEU_CANH_GIOI');if(Array.isArray(st)&&st.length)STAGES.splice(0,STAGES.length,...st.map(x=>T(x)));
+    const put=(dst,src)=>{if(Array.isArray(src)&&src.length&&src.every(x=>Number.isFinite(Number(x))))dst.splice(0,dst.length,..._fit(src,n))};
+    put(BC_HDN,_gx('BINH_CANH_TIEU'));put(BC_CDN,_gx('PEAK_BOTTLENECK'));put(BC_L9T,_gx('CO_DUYEN_PHAN'));
+    try{put(AutoFarm.LL_CAP,_gx('EXPERIENCE_CAP'));put(AutoFarm.LL_REALM,_gx('LICH_LUYEN_REALM_FACTOR'))}catch{}
+    for(const a of [BC_HDN,BC_CDN,BC_L9T,BASE_LIFE]){const f=_fit(a,n);if(f.length>a.length)a.splice(0,a.length,...f)}
+    return true;
+  }catch{return false}
+}
+/* cảnh giới cao nhất hiện có (đọc từ game; dự phòng 5) */
+const cgTop=()=>{const m=Number(_gx('CANH_GIOI_MAX'));if(Number.isFinite(m)&&m>=1)return Math.floor(m);const l=_gx('CANH_GIOI');return Array.isArray(l)&&l.length>1?l.length-1:5};
+const cgRange=(from=0)=>{const a=[];for(let i=from;i<=cgTop();i++)a.push(i);return a};
+const tieuTop=()=>{const m=Number(_gx('TIEU_MAX'));return Number.isFinite(m)&&m>=1?Math.floor(m):3};
 let _bcEvCache=null;
 function bcEvents(cg){
   const key=run().seed+'|'+cg+'|'+C.encounters.size;
@@ -3877,7 +3925,7 @@ VIEWS.breakthrough=()=>{
           options.sort((a,b)=>b.rate-a.rate)}catch{}
       }catch{}
     }
-    const nm=id=>T(C.items.get(id)?.ten||id),top=cg>=REALMS.length-1&&tc>=3,done=N(need)&&need<=0,ok=!done&&years!==null&&left!==null?years<left-5:null;
+    const nm=id=>T(C.items.get(id)?.ten||id),top=cg>=REALMS.length-1&&tc>=tieuTop(),done=N(need)&&need<=0,ok=!done&&years!==null&&left!==null?years<left-5:null;
     $(body,'#bt-state').innerHTML=left!==null?`Thọ ${F(Math.floor(nv.tuoi||0))} / ${F(life)} · còn <b>${fmtTime(left)}</b>`:(K?'Chưa đọc được thọ nguyên.':'Chưa chuẩn bị được phép tính của game — mở tab Kiểm tra để xem chi tiết.');
     const next=cg+1,PHAM={ha:'Hạ phẩm',trung:'Trung phẩm',thuong:'Thượng phẩm',hoan_my:'Hoàn Mỹ'},pct=v=>`${v>=0?'+':'−'}${F(Math.round(Math.abs(v)*1000)/10)}%`;
     const MA_NOTE={goc:'Tỉ lệ gốc của cảnh giới đang xung kích',linh_khi:'Linh khí nơi bạn đột phá',pham:'Phẩm chất đạo cơ hiện tại',linh_can:'Linh căn của bạn',phan_phe:'Game trừ thẳng vào tỉ lệ',do_kho:'Độ khó của ván chơi'};
@@ -3910,7 +3958,7 @@ VIEWS.breakthrough=()=>{
       out.push(`<h3>${grpIco('tu_luyen',20)}Bình cảnh trong tiểu cảnh</h3><div class="panel"><div class="sub">Tu vi đầy một tiểu cảnh thì phần dư dồn vào bình cảnh; chưa tích đủ thì chưa lên được. Đan phá chướng chỉ dùng được khi đã chạm bình cảnh${nv.binhCanh>0?` — bạn đang tích <b>${F(nv.binhCanh)}</b>`:''}. Game cũng tự dùng đan đã chuẩn bị khi chạm bình cảnh.</div>${grp(`Đan hợp ${REALMS[cg]}`,barrier,it=>itemCard(it),'Cảnh giới này không có đan phá chướng riêng.')}<details><summary class="sub">Đan phá chướng của cảnh giới khác (${other.length})</summary>${other.map(it=>itemCard(it,`cho ${REALMS[effectOf(it,'pha_binh_canh')?.canh_gioi]}`)).join('')}</details></div>`)}
     /* 2b. cơ duyên phá bình cảnh */
     try{if(!top){
-      const stageThr=(tc>=3?BC_CDN[cg]:BC_HDN[cg])||0;
+      const stageThr=(tc>=tieuTop()?BC_CDN[cg]:BC_HDN[cg])||0;
       if(stageThr>0){
         const atGate=(N(nextNeed)&&nextNeed<=1e-6)||nv.binhCanh>0;
         const thr=atGate?stageThr*(+nv.tuVi||0):NaN,have=+nv.binhCanh||0,leftB=N(thr)?Math.max(0,thr-have):NaN;
@@ -5490,11 +5538,11 @@ const AutoFarm={
   LL_CAP:[20,20,25,30,35,40],LL_GAIN:{thuong:2,tinh_anh:6,boss:10,thua:1},LL_REALM:[1,1,.9,.8,.7,.6],LL_DEF:10,
   llInfo(nv){
     nv=nv||me()||{};
-    const cg=Math.max(0,Math.min(5,Math.floor(Number(nv.canhGioi||0))));
-    const cap=this.LL_CAP[cg];
+    gameTablesSync();const cg=Math.max(0,Math.min(cgTop(),Math.floor(Number(nv.canhGioi||0))));
+    const cap=this.LL_CAP[Math.min(cg,this.LL_CAP.length-1)];
     const raw=nv.lichLuyen;
     const cur=(raw!=null&&Number.isFinite(Number(raw)))?Number(raw):this.LL_DEF;
-    const k=this.LL_REALM[cg];
+    const k=this.LL_REALM[Math.min(cg,this.LL_REALM.length-1)];
     return{cur,cap,pct:Math.max(0,Math.min(1,cur/cap)),full:cur>=cap-0.01,gain:{thuong:this.LL_GAIN.thuong*k,tinh_anh:this.LL_GAIN.tinh_anh*k,boss:this.LL_GAIN.boss*k}};
   },
   /* ── Giá trị kỳ vọng của một lựa chọn, đọc từ effects trong content game ──
@@ -5548,8 +5596,8 @@ const AutoFarm={
         if(this.opts.realm==='skip')add('khac',-500);
         else add('khac',this.injuryLevel()>=2?-120:(this.injuryLevel()===1?20:90))}
       if(ef.co_duyen_binh_canh!=null){/* cơ duyên phá bình cảnh: chỉ có tác dụng khi đã chạm bình cảnh (tu vi đầy tiểu cảnh) */
-        const nv0=me()||{},cg0=Math.max(0,Math.min(5,Math.floor(Number(nv0.canhGioi||0))));
-        const frac=BC_L9T[cg0]*(Number(typeof ef.co_duyen_binh_canh==='object'?ef.co_duyen_binh_canh.phan:ef.co_duyen_binh_canh)||0);
+        const nv0=me()||{},cg0=Math.max(0,Math.min(cgTop(),Math.floor(Number(nv0.canhGioi||0))));gameTablesSync();
+        const frac=(BC_L9T[Math.min(cg0,BC_L9T.length-1)]||0)*(Number(typeof ef.co_duyen_binh_canh==='object'?ef.co_duyen_binh_canh.phan:ef.co_duyen_binh_canh)||0);
         const gate=(Number(nv0.binhCanh)||0)>0||this._bcGate===true;
         add('binhCanh',gate?Math.min(400,frac*900):frac*25)}
       if(ef.kinh_nghiem_nghe&&typeof ef.kinh_nghiem_nghe==='object')add('nghe',Object.values(ef.kinh_nghiem_nghe).reduce((a,b)=>a+(Number(b)||0),0)*W.nghe);
@@ -6427,10 +6475,11 @@ const AutoFarm={
     /* 1) Chuyện trước mắt */
     if(rv.scene){
       const k=rv.scene.kind;
+      R.trap=R.trap||Object.create(null);const zk0=rv.zone?.id||'?';if(k==='trapped')R.trap[zk0]=(R.trap[zk0]||0)+1;R.trapN=R.trap[zk0]||0;
       const pref={
         meet:['avoid','ally','report','fight'],
         ambush:hurt>=2?['ambush_pay','ambush_back','ambush_fight']:['ambush_pay','ambush_fight','ambush_back'],
-        trapped:['trap_search','trap_event','trap_force'],
+        trapped:(R.trapN>=2&&hurt<2)?['trap_force','trap_search','trap_event']:['trap_search','trap_event','trap_force'],   /* «tìm đường thoát» nhiều lần vẫn kẹt (vd Huyết lao) → phá bằng sức, mất 1 ngày + thương nhẹ */
         stuck:left>6?['stuck_wait','stuck_break']:['stuck_break','stuck_wait'],
         event:['scene_event'],
         opportunity:['opp_pay','opp_back']
@@ -6444,6 +6493,20 @@ const AutoFarm={
 
     const here=rv.zone?.id;
     const tryOnce=(key,n=2)=>{const kk=here+'|'+key;R.tried[kk]=(R.tried[kk]||0)+1;return R.tried[kk]<=n};
+
+    /* 1b) Tiểu giới đang sụp (sau khi hạ lõi…): bỏ việc, chạy ra cửa ngay. Khu mình đứng sắp sụp thì rời đi — kẹt lại sẽ bị hất văng, trọng thương, rơi đồ. */
+    const evac=A(rv.alerts).some(a=>/sụp|đổ nát|vỡ/i.test(String(a)))||A(rv.zones).some(z=>z.collapsed);
+    const fcHere=A(rv.forecast).some(f=>f&&f.zone===here);
+    if(evac||fcHere){
+      if(en('exit'))return this.realmDo('exit','tiểu giới đang sụp')||true;
+      const ds=A(rv.zones).filter(z=>z.kind==='cua'&&!z.collapsed&&z.id!==here);
+      let bestD=null,bestRt=Infinity;
+      for(const d of ds){let rt=null;try{rt=g.realmRouteView(d.id)}catch{}if(!rt||rt.blocked||rt.overLimit)continue;const dd=Number(rt.days);if(Number.isFinite(dd)&&dd<bestRt){bestRt=dd;bestD=d}}
+      if(bestD&&this.realmGoTo(bestD.id,'tiểu giới sụp — chạy ra cửa '+bestD.id+' · '+bestRt+'n'))return true;
+      if(fcHere){/* không về được cửa: ít nhất rời khu sắp sụp sang khu gần nhất còn đứng */
+        const dd2=this.realmDist(rv);const nb=Object.entries(dd2).filter(([id,v])=>v.first===id&&!A(rv.zones).find(z=>z.id===id)?.collapsed&&!A(rv.forecast).some(f=>f&&f.zone===id)).sort((x,y)=>x[1].d-y[1].d)[0];
+        if(nb&&this.realmGoTo(nb[0],'rời khu sắp sụp'))return true}
+    }
 
     /* 2) Sát hạn hoặc không còn gì làm → ra */
     const wantExit=o.realm==='skip'||rv.warn||left<=1;
@@ -6462,8 +6525,17 @@ const AutoFarm={
     const gm=String(R.gate||'');
     const isGoal=(/lõi|trận nhãn/i.test(gm)&&rv.zone?.kind==='loi')||(/chủ cũ/i.test(gm)&&rv.zone?.kind==='dan');
     const backHere=back&&back[here]?back[here].d:0;
+    /* đường về cửa THẬT (game tính, có vòng qua chỗ cấm chế) — đối chiếu với đồ thị để hiệu chỉnh ước lượng; sát hạn thì về ngay, quá hạn bị đuổi ra và mất đồ */
+    let realDoor=null;
+    if(doorZ1&&doorZ1.id!==here){try{const rt0=g.realmRouteView(doorZ1.id);if(rt0&&!rt0.blocked&&Number.isFinite(Number(rt0.days)))realDoor=Number(rt0.days)}catch{}}
+    const kf=(realDoor&&backHere>0)?Math.max(1,Math.min(3,realDoor/backHere)):1.3;
+    if(realDoor!=null&&left-realDoor<=2&&!en('exit')&&!(isGoal&&en('main'))){
+      if(this.realmGoTo(doorZ1.id,'sát hạn, về cửa '+doorZ1.id+' · '+realDoor+'n'))return true;
+    }
     /* 4) Việc tại khu: ấn / cấm chế cơ duyên → việc chính → việc phụ → tìm kiếm */
     const dangerKind=['tinh_anh','thu','loi'].includes(rv.zone?.kind);
+    /* khu cấm chế: «Giải cấm chế» là phép thử, hỏng thì mỗi lần mất 1–2 ngày mà khu vẫn chưa xong → thử một lần rồi cưỡng phá (thương +1) nếu thể trạng còn ổn */
+    if(rv.zone?.kind==='cam'&&hurt<=1&&(R.tried[here+'|main']||0)>=1&&en('force')&&tryOnce('force',2))return this.realmDo('force','cưỡng phá cấm chế')||true;
     const order=['opp_open','opp_seal','main','extra','search','loot','open','nghi'];
     for(const n of order){
       const a=en(n);if(!a)continue;
@@ -6473,7 +6545,7 @@ const AutoFarm={
         if(hurt>=1&&['loi'].includes(rv.zone?.kind))continue;
       }
       const need=Number(a.daysMax)||Number(a.days)||1;
-      if(n!=='opp_open'&&n!=='opp_seal'&&rv.zone?.kind!=='cua'&&left-need-backHere*1.25<1)continue;   /* làm xong còn kịp về cửa */
+      if(n!=='opp_open'&&n!=='opp_seal'&&rv.zone?.kind!=='cua'&&!(isGoal&&n==='main'&&left>=need)&&left-need-backHere*kf<1)continue;   /* làm xong còn kịp về cửa */
       if(!tryOnce(n,n==='search'?2:3))continue;
       if(this.realmDo(n,rv.zone?.kindName||''))return true;
     }
@@ -6481,22 +6553,38 @@ const AutoFarm={
 
     /* 5) Đi khu kế tiếp */
     const dist=this.realmDist(rv);
-    const KW={loi:7,dien:6,duoc:5,dan:5,unknown:3,tinh_anh:3,thu:2,tram:1,nghi:1,cam:0};
+    const KW={loi:2,dien:6,duoc:5,dan:5,unknown:3,tinh_anh:3,thu:2,tram:1,nghi:1,cam:0};
     /* cửa ra có thể bị khoá bởi điều kiện riêng của bí cảnh (ghi trong lý do của nút «Ra khỏi bí cảnh» lúc mới vào) */
     if(/lõi|trận nhãn/i.test(gm)&&!R.coreDone)KW.loi=30;
     if(/chủ cũ/i.test(gm))KW.dan=30;
     const cand=[];
+    /* mục tiêu (lõi / chủ cũ) bị Kết giới chặn: game ghi rõ «Giải cấm chế ở <khu> trước» → khu đó phải làm trước */
+    let unlockName='';
+    {
+      const goals=A(rv.zones).filter(z=>!z.done&&(
+        (z.kind==='loi'&&/lõi|trận nhãn/i.test(gm))||(z.kind==='dan'&&/chủ cũ/i.test(gm))||(doorZ1&&z.id===doorZ1.id&&doorZ1.id!==here&&!en('exit'))));
+      for(const z of goals){
+        let rt0=null;try{rt0=g.realmRouteView(z.id)}catch{}
+        const m=rt0&&rt0.blocked&&String(rt0.blocked).match(/ở\s+(.+?)\s+trước/i);
+        if(m){unlockName=m[1].trim();break}
+      }
+    }
+    const unlockUnknown=!!unlockName&&!A(rv.zones).some(z=>String(z.name||'').trim()===unlockName);   /* khu cấm chế chưa lộ tên → dò các khu «cấm» chưa tới */
+    const isUnl=z=>!!unlockName&&!z.done&&(String(z.name||'').trim()===unlockName||(unlockUnknown&&z.kind==='cam'&&z.seen!=='visited'));
     for(const z of A(rv.zones)){
       if(z.id===here||!dist[z.id])continue;
-      if(z.kind==='cua'||z.kind==='cam')continue;
-      if(z.done||z.looted||z.seen==='visited')continue;
-      const w=KW[z.kind]??2;
+      const unl0=isUnl(z);
+      if(z.kind==='cua'||(z.kind==='cam'&&!unl0))continue;
+      const hasKey=/chìa/i.test(String(z.note||''))&&!z.looted;   /* khu «Có chìa» — chìa mở cửa truyền tống */
+      if((z.done||z.looted||z.seen==='visited')&&!hasKey&&!isUnl(z))continue;
+      const isUnlock=isUnl(z);
+      const w=isUnlock?40:(hasKey?Math.max(KW[z.kind]??2,25):(KW[z.kind]??2));
       if(w<=0)continue;
       if(hurt>=2&&['tinh_anh','thu','loi'].includes(z.kind))continue;
       if(hurt>=1&&z.kind==='loi'&&KW.loi<30)continue;
       const d=dist[z.id].d;
       const bd=back&&back[z.id]?back[z.id].d:0;
-      if(left-d-bd*1.25<=2)continue;    /* còn đủ ngày để làm việc rồi về cửa */
+      if(left-d-bd*kf<=2)continue;    /* còn đủ ngày để làm việc rồi về cửa */
       cand.push({z,score:w/(0.5+d),d});
     }
     cand.sort((x,y)=>y.score-x.score);
@@ -6510,7 +6598,7 @@ const AutoFarm={
       if(rt&&(rt.blocked||rt.overLimit)){R.blk[c.z.id]=Number(rv.day)||0;continue}
       const days=Number(rt?.days)||c.d;
       const bd2=back&&back[c.z.id]?back[c.z.id].d:0;
-      if(left-days-bd2*1.25<=2){R.blk[c.z.id]=Number(rv.day)||0;continue}
+      if(left-days-bd2*kf<=2){R.blk[c.z.id]=Number(rv.day)||0;continue}
       if(this.realmGoTo(c.z.id,c.z.kindName+' '+c.z.id+' · '+days+'n'))return true;
       R.blk[c.z.id]=Number(rv.day)||0;
     }
@@ -8094,6 +8182,7 @@ try{unsub=g.store.subscribe?.(tick)}catch{}
 iv=setInterval(tick,5000);
 /* Không tự vẽ đường khi mở tool */
 try{Route.clear()}catch{try{stopDrawing()}catch{}}
+try{gameTablesSync()}catch{}
 Alerts.check();ui.syncRouteChip();
 window.__VKT2__={ORD,BuildEngine,AutoFarm,coreContext,sectRows,sellFind,sellOpen,sellView,SELL,destroy(){try{AutoFarm.stopRecord()}catch{}try{AutoFarm.stop()}catch{}try{document.getElementById(ID+'-afbar')?.remove();document.getElementById(ID+'-afstats')?.remove()}catch{}clearInterval(iv);clearTimeout(timer);try{dkMo.disconnect();document.getElementById(ID+'-afsum')?.remove()}catch{}try{vkMo.disconnect();vkClose()}catch{}try{qsMo.disconnect();qsStop();qsCss.remove();for(const ev of ['pointerdown','mousedown','click','dblclick','contextmenu'])document.removeEventListener(ev,qsPick,true);document.removeEventListener('keydown',qsKey,true);document.querySelectorAll('.vkt-qs-btn').forEach(x=>x.remove())}catch{}try{unsub?.()}catch{}stopDrawing();panel.remove();fab.remove();chip.remove();toasts.remove();styleEl.remove()},ui,Route,build:BUILD,VIEWS,BuildEngine,hooks:{realmRows,eventRows,treasureRows,jobRows,peopleRows,sectRows,checks,safePath,placeWindow,closedYears,openOnArrival,focusMap,startDrawing,stopDrawing,mapRoot,ORD,ORDER_CFG,coreContext,Alerts,AutoFarm}};
 
