@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const BUILD='20261214-game033-v161',ID='vkt2',g=window.game;
+const BUILD='20261215-game033-v163',ID='vkt2',g=window.game;
 if(!g?.state?.run||!g?.env?.content?.encounters||!g?.env?.world){alert('Game chưa sẵn sàng. Hãy vào một kiếp rồi chạy lại.');return}
 try{window.__VKT2__?.destroy?.()}catch{}
 document.getElementById(ID)?.remove();document.getElementById(ID+'-style')?.remove();document.getElementById(ID+'-fab')?.remove();
@@ -96,6 +96,8 @@ function encounterLimits(enc,r=run()){const id=enc?.id,lim=enc?.limits||{},h=r?.
 /* ───────── Phái / lối tu: đọc thẳng bảng `schools` của game (không gán cứng) ─────────
    Nhận diện phái của người chơi theo đúng code game (playerSchools): chỉ tính ô của mảnh ĐÃ THÔNG, phái nào chiếm nhiều ô nhất,
    và phải đạt ngưỡng SCHOOL_RECOGNIZE_SHARE (0,4) mới được nhận. Mỗi món thuộc đúng MỘT phái (itemSchool: phái có tag khớp trước, sau đó phái theo hệ). */
+/* Số ô của một món: hình món là mảng chuỗi (mỗi chuỗi một hàng, ô trống là khoảng trắng/dấu chấm) — phải đếm ký tự, không đếm số hàng */
+const cellCount=it=>{const h=it&&it.hinh;if(!h)return 4;let n=0;for(const row of (Array.isArray(h)?h:[h]))for(const ch of String(row))if(ch!==' '&&ch!=='.'&&ch!=='-'&&ch!=='_'&&ch!=='0')n++;return n||4};
 const SchoolDB=(()=>{
   let memo=null,sig='';
   const content=()=>{try{return window.tuTien?.content||window.game?.env?.content}catch{return null}};
@@ -129,9 +131,27 @@ const SchoolDB=(()=>{
   function matchItem(k,it){
     const d=db();if(!d||!it)return false;
     const s=d.by[norm(k)];if(!s)return false;
+    // phái bị «che»: mọi món mang tag của phái đều được game xếp vào phái đứng trước (vd. tag huyet luôn đi kèm ma → game tính là Ma tu) → khớp theo tag của chính phái
+    if(s.hasTag&&shadowOf(s.k))return A(it.tag).some(x=>s.tags.includes(x));
     if(s.hasTag||s.heOnly)return gameSchoolOf(it)===s.k;
-    if(s.nl.length)return !!(it.ngu_linh&&s.nl.includes(it.ngu_linh.loai));
+    if(s.nl.length)return !!((it.ngu_linh&&s.nl.includes(it.ngu_linh.loai))||A(it.tag).includes(s.k));
     return false;
+  }
+  let shMemo=null;
+  /* phái có tag nhưng game không xếp món nào vào chính nó (món có tag đó đều thuộc phái khác đứng trước theo thứ tự content) → trả về phái mà game thực sự tính */
+  function shadowOf(k){
+    const d=db();if(!d)return null;
+    if(!shMemo||shMemo.sig!==sig){
+      const c=content(),cnt={},map={};
+      if(c&&c.items)for(const [,it] of c.items){
+        if(!(it.loai==='cong_phap'||it.loai==='phap_khi')||!it.hinh)continue;
+        const t=A(it.tag),g=gameSchoolOf(it);
+        for(const s of d.list)if(s.hasTag&&s.tags.some(x=>t.includes(x))){const o=cnt[s.k]=cnt[s.k]||{};o[g]=(o[g]||0)+1}
+      }
+      for(const kk of Object.keys(cnt)){if(cnt[kk][kk])continue;let b,bn=0;for(const [g,n] of Object.entries(cnt[kk]))if(g!=='undefined'&&n>bn){bn=n;b=g}if(b)map[kk]=b}
+      shMemo={sig,map};
+    }
+    return shMemo.map[norm(k)]||null;
   }
   /* game chỉ nhận phái theo ô kinh mạch khi phái có bộ lọc (tag hoặc hệ); phái ngự linh không có bộ lọc nên không thể 'được nhận' qua lưới */
   const gridRecognized=k=>{const s=def(k);return !!(s&&(s.hasTag||s.heOnly))};
@@ -154,7 +174,7 @@ const SchoolDB=(()=>{
     const l=it?.ngu_linh?.loai;return l==='thi'?'thi':l==='hon'?'quy':null;
   }
   const evilSet=()=>{const v=core('character/evilSchool')?.EVIL_SCHOOLS;return Array.isArray(v)&&v.length?v:['ma','nghich','thi','quy','doc','hop_hoan']};
-  return{db,list,def,norm,isTa,gridRecognized,gameSchoolOf,matchItem,recognize,recognition,evilOf,evilSet,LEGACY};
+  return{db,list,def,norm,isTa,gridRecognized,shadowOf,gameSchoolOf,matchItem,recognize,recognition,evilOf,evilSet,LEGACY};
 })();
 const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
   const ANCHORS = {
@@ -440,7 +460,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     const school=S.pref?.school||'tu_do';
     if(school==='tu_do')return{main:school,total:manh.length,matched:manh.length,need:0,deficit:0,cTotal:0,cMatched:0,cNeed:0,cDeficit:0};
     let total=0,matched=0,cTotal=0,cMatched=0;
-    for(const q of manh){const it=C().items.get(q?.m?.item||q?.item);if(!it)continue;const n=q.cells?q.cells.length:(Array.isArray(it.hinh)?it.hinh.flat().filter(Boolean).length:4);total++;cTotal+=n;if(schoolMatch(school,null,null,it)){matched++;cMatched+=n}}
+    for(const q of manh){const it=C().items.get(q?.m?.item||q?.item);if(!it)continue;const n=q.cells?q.cells.length:cellCount(it);total++;cTotal+=n;if(schoolMatch(school,null,null,it)){matched++;cMatched+=n}}
     const pw=Number((S.pref&&(S.pref.pathW??S.pref.w))||0);
     const strict=pw>=2&&!(S.pref&&S.pref._rx)&&SchoolDB.gridRecognized(school)&&!(S.pref&&S.pref._poolMatch===0);
     const cNeed=(cTotal&&strict)?Math.ceil(cTotal*SchoolDB.recognize()-1e-9):0;
@@ -463,6 +483,8 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     if(x.main==='tu_do'||x.total<2)return 0;
     const pw=Number((S.pref&&(S.pref.pathW??S.pref.w))||0);
     // Mức «Đủ phái»/«Thuần phái»: chưa đạt ngưỡng nhận phái của game là điều kiện loại (phạt vượt xa mọi điểm trận/tu luyện), càng thiếu ô càng bị phạt nặng
+    // Phái ngự linh (game không nhận qua lưới): mức ≥«Đủ phái» đòi tối thiểu 2 món ngự linh phù hợp (thiếu món nào phạt nặng); thông số này là quy ước của tool, không phải luật game
+    if(pw>=2&&!SchoolDB.gridRecognized(x.main))return -4e5*Math.max(0,Math.min(2,x.total)-x.matched);
     if(x.cDeficit)return -1e6-6e6*x.cFrac; // theo TỈ LỆ còn thiếu (không theo số ô) để khi phái quá ít đồ, tool không co bộ về vài mảnh
     // Mức «Nghiêng về phái»: thưởng theo số ô đúng phái (không ép)
     if(pw===1)return 6000*x.cMatched*(mode==="tu"?.6:1);
@@ -477,7 +499,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     const pieces=[];
     for(const q of manh){
       const id=q?.m?.item||q?.item; const it=c.items.get(id); if(!it)continue;
-      const n=q.cells?q.cells.length:(Array.isArray(it.hinh)?it.hinh.flat().filter(Boolean).length:4);
+      const n=q.cells?q.cells.length:cellCount(it);
       cells+=n;
       const raw=[...A(it.tag),...TP(it.tran_phai)];
       if(school!=='tu_do'&&schoolMatch(school,tags,raw,it))matchCells+=n;
@@ -692,7 +714,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
         let sc = pc * 10 + (it.chieu ? (it.chieu.uy || 0) * 4 : 0)
           + ((it.bi_dong && it.bi_dong.toc_do) || 0) * 14 + ((it.bi_dong && it.bi_dong.dot_pha) || 0) * 16
           + (icg === cg ? 40 : icg === cg - 1 ? 22 : icg === cg - 2 ? 12 : 4);
-        const cellsN = Array.isArray(it.hinh) ? it.hinh.flat().filter(Boolean).length : (it.hinh && it.hinh.length) || 4;
+        const cellsN = cellCount(it);
         if (cellsN <= 3) sc += 6;
         // Đúng lối: cộng rất mạnh để anneal/greedy ưu tiên hết pool lối trước
         if (match) sc += 200 + (pw >= 1 ? 150 : 0) + (pw >= 2 ? 150 : 0);
@@ -1227,7 +1249,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     // Ưu tiên mảnh ít ô để bịt lỗ
     const sizeOf=(id)=>{
       const it=c.items.get(id);if(!it||!it.hinh)return 9;
-      return Array.isArray(it.hinh)?it.hinh.flat().filter(Boolean).length:(it.hinh.length||9);
+      return cellCount(it);
     };
     const usedIds=new Set(manh0.map(m=>m.item));
     let cur=[];
@@ -2979,14 +3001,15 @@ function buildResultHtml(){
   const psTxt=(()=>{try{
     const ps=BuildEngine.pathShareInfo(A(b.manh).map(m=>({item:m.item,cells:null,m})));
     const want=bld.path&&bld.path.w>0?bld.path.k:'';
-    const rec=SchoolDB.recognition(A(b.manh).map((m,i)=>{const it=C.items.get(m.item);const n=Array.isArray(it?.hinh)?it.hinh.flat().filter(Boolean).length:4;return{id:m.item,n,thong:A(R.manh)[i]?!!A(R.manh)[i].thong:true}}));
+    const rec=SchoolDB.recognition(A(b.manh).map((m,i)=>{const it=C.items.get(m.item);const n=A(R.manh)[i]&&A(A(R.manh)[i].o).length||cellCount(it);return{id:m.item,n,thong:A(R.manh)[i]?!!A(R.manh)[i].thong:true}}));
     const nm=k=>SchoolDB.def(k)?.ten||k||'—';
     const need=Math.round(rec.need*100);
     let line;
     if(rec.best)line='Game nhận: <b>'+E(nm(rec.best))+'</b> ('+F(rec.share*100)+'% ô thông)';
     else line='Chưa phái nào đạt '+need+'%'+(rec.top?' (cao nhất: '+E(nm(rec.top))+' '+F(rec.share*100)+'%)':'');
     let ok=true,tail='';
-    if(want&&!SchoolDB.gridRecognized(want)){ok=true;tail=' · game không nhận «'+E(nm(want))+'» qua ô kinh mạch (phái này không có bộ lọc đồ); tool chỉ ưu tiên đồ ngự linh phù hợp'}
+    if(want&&!SchoolDB.gridRecognized(want)){ok=true;tail=' · game không nhận «'+E(nm(want))+'» qua ô kinh mạch (phái này không có bộ lọc đồ); tool đòi ≥2 món ngự linh phù hợp — hiện có '+A(b.manh).filter(m=>SchoolDB.matchItem(want,C.items.get(m.item))).length+' món'}
+    else if(want&&SchoolDB.shadowOf(want)){const par=SchoolDB.shadowOf(want);ok=rec.best===par;tail=' · game không tính riêng «'+E(nm(want))+'»: các món của phái này được game tính vào «'+E(nm(par))+'»'+(ok?' ✓':' ⚠ chưa đạt '+need+'% của «'+E(nm(par))+'»')}
     else if(want){ok=rec.best===want;tail=ok?' ✓ đúng phái đã chọn':' ⚠ chưa đạt '+need+'% của «'+E(nm(want))+'»'+((rec.shares[want]||0)>0?' (đang '+F((rec.shares[want]||0)*100)+'%)':'')}
     return kv('Phái game sẽ nhận',line+tail,ok?'ok':'r')
       +kv('Đường tu',F(ps.shareEvil*100)+'% ô tà → '+(ps.path==='ta'?'Tà đạo':'Chính đạo')+(ps.okAlign?'':' ⚠ lệch hướng đã chọn'),ps.okAlign?'ok':'r');
@@ -3088,7 +3111,7 @@ VIEWS.build=()=>{
     +'<div class="bar" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+schoolSel+wSel+itSel+gapSel+'</div>'
     +'<div class="sub" style="margin-top:8px"><b>Món đang đeo</b> ('+A(nv.kinhMach?.manh).length+' món trên kinh mạch hiện tại)</div>'
     +'<select id="b-lock" class="grow" style="margin-top:4px" title="Chỉ tính các món đang thông mạch; món đứt mạch không được giữ">'+[['0','Không khóa — tool tự chọn lại toàn bộ'],['1','Giữ các món đang đeo — được dời chỗ, xếp lại cho tối ưu'],['2','Giữ món và vị trí — chỉ lấp thêm vào ô trống']].map(([v,t])=>'<option value="'+v+'" '+(String(bld.lock||0)===v?'selected':'')+'>'+E(t)+'</option>').join('')+'</select>'
-    +'<div class="sub" style="margin-top:6px">'+(pathK?E(PATH_HINT()[pathW]||'')+(SchoolDB.gridRecognized(pathK)?'':' <b>Lưu ý:</b> game không nhận phái này qua ô kinh mạch nên các mức ≥ «Đủ phái» chỉ ưu tiên đồ ngự linh phù hợp.'):'Chưa chọn phái: tool chỉ xét sức mạnh.')+'</div>'
+    +'<div class="sub" style="margin-top:6px">'+(pathK?E(PATH_HINT()[pathW]||'')+(SchoolDB.gridRecognized(pathK)?(SchoolDB.shadowOf(pathK)?' <b>Lưu ý:</b> game tính các món của phái này vào «'+E(SchoolDB.def(SchoolDB.shadowOf(pathK))?.ten||SchoolDB.shadowOf(pathK))+'»; đủ ngưỡng là game nhận phái đó.':''):' <b>Lưu ý:</b> game không nhận phái này qua ô kinh mạch (món của phái chỉ được game tính theo hệ) nên từ mức «Đủ phái» tool chỉ đòi tối thiểu 2 món ngự linh phù hợp (quy ước của tool).'):'Chưa chọn phái: tool chỉ xét sức mạnh.')+'</div>'
     +'<div class="sub" style="margin-top:6px">Phái hợp thể chất/linh căn: '+(fitLine||'—')+'</div></div>'
     +'<div class="panel"><div class="sub" style="line-height:1.55">'
     +'<div><b>Thông số đang áp dụng</b></div>'
@@ -3147,7 +3170,7 @@ VIEWS.build=()=>{
     try{
       await BuildEngine.ensureCore(x=>{if(msg())msg().textContent=x});
       bld.results=await BuildEngine.optimizeThree(p,bld.iters,(f,m,l)=>{if(bar())bar().style.width=Math.round(f*100)+'%';if(msg())msg().textContent=(MODES.find(x=>x[0]===m)?.[1]||'')+' · '+l+' · '+Math.round(f*100)+'%'});
-      bld.msg=(hypo?'Xong giả định. Món còn thiếu hiện ở bên dưới kèm nút Đặt hàng; có đủ đồ trong túi thì xếp vào bộ được.':'Xong. Chọn hướng, bấm xếp vào bộ 1/2/3 hoặc xếp cả 3 bộ.')+((p.school&&p.school!=='tu_do'&&bld.path.w>=2&&SchoolDB.gridRecognized(p.school)&&p._poolMatch===0)?(' Game chưa có món nào của «'+E(SchoolDB.def(p.school)?.ten||p.school)+'» ở cảnh giới này nên không thể đạt ngưỡng nhận phái.'):'')+((p.school&&p.school!=='tu_do'&&!SchoolDB.gridRecognized(p.school))?(' Game không nhận «'+E(SchoolDB.def(p.school)?.ten||p.school)+'» theo ô kinh mạch; chỉ ưu tiên đồ ngự linh phù hợp.'):'')+((!hypo&&p.school&&p.school!=='tu_do'&&p._nBag!=null&&p._nBag<4&&!p._relaxed)?(' Túi chỉ có '+p._nBag+' món thuộc phái này nên khó đạt ngưỡng nhận phái — thử «Phân tích giả định» để biết nên mua món nào.'):'')+((p.lock&&p._lockN&&p.school&&p.school!=='tu_do'&&bld.path.w>=2&&SchoolDB.gridRecognized(p.school))?' Lưu ý: món đang đeo chiếm nhiều ô nên có thể không đủ ngưỡng nhận phái — xem dòng «Phái game sẽ nhận»; muốn đủ phái hãy bỏ khóa hoặc chọn «Nghiêng về phái».':'')+(p.lock?(p._lockN?(p.lock===1?(' Đã giữ '+p._lockN+' món đang đeo (được dời chỗ).'):(' Đã khóa '+p._lockN+' món đang đeo tại vị trí cũ.')):' Không có món nào đang thông để khóa.'):'')+(p._relaxed?(' Phái này chỉ có '+p._relaxed+' món dùng được ở cảnh giới này — đã nới từ «Thuần phái» về «Nghiêng về phái» để không bỏ trống kinh mạch.'):'');
+      bld.msg=(hypo?'Xong giả định. Món còn thiếu hiện ở bên dưới kèm nút Đặt hàng; có đủ đồ trong túi thì xếp vào bộ được.':'Xong. Chọn hướng, bấm xếp vào bộ 1/2/3 hoặc xếp cả 3 bộ.')+((p.school&&p.school!=='tu_do'&&bld.path.w>=2&&SchoolDB.gridRecognized(p.school)&&p._poolMatch===0)?(' Game chưa có món nào của «'+E(SchoolDB.def(p.school)?.ten||p.school)+'» ở cảnh giới này nên không thể đạt ngưỡng nhận phái.'):'')+((p.school&&p.school!=='tu_do'&&!SchoolDB.gridRecognized(p.school))?(' Game không nhận «'+E(SchoolDB.def(p.school)?.ten||p.school)+'» theo ô kinh mạch; tool chỉ đòi tối thiểu 2 món ngự linh phù hợp.'):'')+((!hypo&&p.school&&p.school!=='tu_do'&&p._nBag!=null&&p._nBag<4&&!p._relaxed)?(' Túi chỉ có '+p._nBag+' món thuộc phái này nên khó đạt ngưỡng nhận phái — thử «Phân tích giả định» để biết nên mua món nào.'):'')+((p.lock&&p._lockN&&p.school&&p.school!=='tu_do'&&bld.path.w>=2&&SchoolDB.gridRecognized(p.school))?' Lưu ý: món đang đeo chiếm nhiều ô nên có thể không đủ ngưỡng nhận phái — xem dòng «Phái game sẽ nhận»; muốn đủ phái hãy bỏ khóa hoặc chọn «Nghiêng về phái».':'')+(p.lock?(p._lockN?(p.lock===1?(' Đã giữ '+p._lockN+' món đang đeo (được dời chỗ).'):(' Đã khóa '+p._lockN+' món đang đeo tại vị trí cũ.')):' Không có món nào đang thông để khóa.'):'')+(p._relaxed?(' Phái này chỉ có '+p._relaxed+' món dùng được ở cảnh giới này — đã nới từ «Thuần phái» về «Nghiêng về phái» để không bỏ trống kinh mạch.'):'');
     }catch(e){console.error(e);bld.msg='Chưa tính được: '+(e?.message||e)}
     finally{bld.busy=false;if(ui.tab==='build'&&ui.isOpen)VIEWS.build()}
   };
