@@ -1,5 +1,5 @@
 // Vạn Kiếp Trợ Thủ — bản MOD cho Vạn Kiếp Tu Tiên (cài bằng link hoặc tệp ở Cấu hình → Mods → Cài mod).
-// Build 20261216-game033-v167. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
+// Build 20261217-game033-v169. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
 (window.tuTienMods ??= []).push({
   id: 'van_kiep_tro_thu',
   ready() {
@@ -10,7 +10,7 @@
       try {
 ;(()=>{
 'use strict';
-const BUILD='20261216-game033-v167',ID='vkt2',g=window.game;
+const BUILD='20261217-game033-v169',ID='vkt2',g=window.game;
 if(!g?.state?.run||!g?.env?.content?.encounters||!g?.env?.world){alert('Game chưa sẵn sàng. Hãy vào một kiếp rồi chạy lại.');return}
 try{window.__VKT2__?.destroy?.()}catch{}
 document.getElementById(ID)?.remove();document.getElementById(ID+'-style')?.remove();document.getElementById(ID+'-fab')?.remove();
@@ -196,6 +196,14 @@ const SchoolDB=(()=>{
   const evilSet=()=>{const v=core('character/evilSchool')?.EVIL_SCHOOLS;return Array.isArray(v)&&v.length?v:['ma','nghich','thi','quy','doc','hop_hoan']};
   return{db,list,def,norm,isTa,wantsTa,gridRecognized,shadowOf,gameSchoolOf,matchItem,recognize,recognition,evilOf,evilSet,LEGACY};
 })();
+/* Đọc từ code game (character/pham, balance/path); không có thì dùng giá trị dự phòng — để tool không vỡ khi game đổi số/tên */
+function gameCore(n){try{return window.tuTien?.core?.[n]}catch{return undefined}}
+function isNghichThien(it){
+  try{const P=gameCore('character/pham');if(P&&typeof P.laNghichThien==='function'&&P.laNghichThien(it))return true;const m=Number(P?.PHAM_NGHICH_THIEN);if(Number.isFinite(m)&&m>0)return (it?.pham_cap??0)>=m}catch{}
+  return (it?.pham_cap??0)>=8;
+}
+function pathShareGame(){const v=Number(gameCore('balance/path')?.PATH_SHARE);return Number.isFinite(v)&&v>0&&v<=1?v:1/3}
+function gradeForRealmGame(cg){try{const f=gameCore('character/pham')?.gradeForRealm;const v=typeof f==='function'?Number(f(cg)):NaN;if(Number.isFinite(v)&&v>0)return v}catch{}return cg<=0?2:Math.min(7,cg+2)}
 const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
   const ANCHORS = {
     eJ:  [/\.doDung\)!=null&&/, 'mô phỏng trận'],
@@ -527,7 +535,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       if(evil)evilCells+=n;
       pieces.push({id,n,match:school==='tu_do'||schoolMatch(school,tags,raw,it),evil});
     }
-    const mC=1/3;
+    const mC=pathShareGame();
     const shareMatch=cells?matchCells/cells:0;
     const shareEvil=cells?evilCells/cells:0;
     const wantTa=SchoolDB.wantsTa(school)||(S.pref&&S.pref.alignment==='ta');
@@ -709,7 +717,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
           if (!it0 || (it0.loai !== 'cong_phap' && it0.loai !== 'phap_khi') || !it0.hinh) continue;
           const i0 = it0.canh_gioi ?? 0; if (i0 > cg || i0 < cgMinPath) continue;
           const t0 = [...(it0.tag || []), ...(typeof it0.tran_phai === 'string' ? [it0.tran_phai] : [])].map(String);
-          if (t0.includes('nghich_thien') || t0.includes('di_bao') || (it0.pham_cap ?? 0) >= 8 || it0.tran_phai) continue;
+          if (t0.includes('nghich_thien') || t0.includes('di_bao') || isNghichThien(it0) || it0.tran_phai) continue;
           if (schoolMatch(school, BUILD_TAGS[school] || [], t0, it0)) nMatch++;
         }
         if (nMatch < 10) { S.pref._relaxed = nMatch; S.pref._rx = true; pw = 1; } else { S.pref._relaxed = 0; S.pref._rx = false; }
@@ -722,7 +730,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
         const tags = [...(it.tag || []), ...(typeof it.tran_phai === 'string' ? [it.tran_phai] : [])].map(String);
         if (it.tran_phai) continue;
         // Dị bảo / nghịch thiên / phẩm ≥8 không có để đặt hàng — nhưng nếu đã CÓ trong túi thì vẫn là ứng viên (giả định phải ≥ thực tế)
-        if (!((nv0.tuiDo || {})[id] > 0) && (tags.includes('nghich_thien') || tags.includes('di_bao') || (it.pham_cap ?? 0) >= 8)) continue;
+        if (!((nv0.tuiDo || {})[id] > 0) && (tags.includes('nghich_thien') || tags.includes('di_bao') || isNghichThien(it))) continue;
         const match = school === 'tu_do' || schoolMatch(school, BUILD_TAGS[school] || [], tags, it);
         const isTam = it.loai === 'cong_phap' && !it.chieu;
         // pathW>=2: chỉ đồ lối (+ tâm pháp vô chiêu để đủ linh lực)
@@ -763,7 +771,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       pool = scored.slice(0, 260).map((x) => x.id);
     }
     { // phẩm chuẩn theo cảnh giới: Hoàng/Huyền… theo TIER_CG (cảnh g ↔ phẩm g+2), nhưng không cao hơn phẩm cao nhất trong pool (người nghèo đồ vẫn được lấp)
-      const nat=cg<=0?2:Math.min(7,cg+2);let mx=0;for(const id of pool){const ph=c.items.get(id)?.pham_cap||0;if(ph<8&&ph>mx)mx=ph}
+      const nat=gradeForRealmGame(cg);let mx=0;for(const id of pool){const it1=c.items.get(id),ph=it1?.pham_cap||0;if(it1&&!isNghichThien(it1)&&ph>mx)mx=ph}
       S.pref=S.pref||{};S.pref._refPham=Math.min(nat,mx||nat);
     }
     { // Lọc phẩm theo mức đã chọn cho TOÀN pool (trước chỉ áp khi lấp hố → đồ thấp 2–3 bậc vẫn lọt vào qua anneal)
@@ -880,7 +888,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     return cur.map((p) => ({ ...p.m }));
   }
 
-  async function anneal({ nv0, mode, iters, init, onProg, label, rs = 0, heat = 1 }) {
+  async function anneal({ nv0, mode, iters, init, onProg, label, rs = 0, heat = 1, conv = false }) {
     const enemies = benchFast(nv0.canhGioi, nv0.tieuCanhGioi || 0, mode);
     const ev = makeEval(nv0, enemies, mode);
     const { cand, g: gg } = await buildCandidates(nv0, !!(S.pref && S.pref.hypo));
@@ -926,7 +934,11 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     const overlaps = (manh, c, skip = -1) => { const used = new Set(); manh.forEach((p, i) => { if (i !== skip) p.cells.forEach((x) => used.add(x)); }); return c.cells.some((x) => used.has(x)); };
     let cur = [];
     if (init) for (const m of init) { const c = (cand[m.item] || []).find((c) => c.m.x === m.x && c.m.y === m.y && c.m.xoay === m.xoay); if (c && !overlaps(cur, c)) cur.push(c); }
-    let curS = ev(cur).s, best = cur, bestS = curS;
+    const e00 = ev(cur); let curS = e00.s, best = cur, bestS = curS;
+    // conv: bộ xuất phát chưa đủ ngưỡng nhận phái → ưu tiên nước đi đổi món ngoài phái sang món đúng phái cho tới khi đủ ngưỡng (thay vì đi ngẫu nhiên trong vùng bị phạt hàng triệu điểm)
+    const convSch = conv ? ((S.pref && S.pref.school) || 'tu_do') : 'tu_do';
+    const isM = (id) => { try { return !!SchoolDB.matchItem(convSch, C().items.get(id)); } catch { return false; } };
+    let curDef = (e00.school && e00.school.cDeficit) || 0;
     let T0 = (init && init.length ? 10 : 40) * heat; const dSamples = [];
     for (let it = 0; it < iters; it++) {
       if (S.abort) break;
@@ -938,7 +950,14 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       let next = null;
       for (let tr = 0; tr < 8 && !next; tr++) {
         const nx = cur.slice(); const r = rnd();
-        if (r < 0.62 || nx.length === 0) { const f = free(); if (!f.length) continue; const id = f[Math.floor(rnd() * f.length)]; const c = pickC(id, nx); if (!c || overlaps(nx, c)) continue; nx.push(c); }
+        if (conv && curDef > 0 && nx.length && rnd() < 0.85) {
+          const bad = []; nx.forEach((p, i) => { if (!isM(p.m.item)) bad.push(i); });
+          const fm = free().filter(isM); if (!fm.length) continue;
+          const id = fm[Math.floor(rnd() * fm.length)];
+          if (bad.length && rnd() < 0.8) { const i = bad[Math.floor(rnd() * bad.length)]; const c = pickC(id, nx, i); if (!c || overlaps(nx, c, i)) continue; nx[i] = c; }
+          else { const c = pickC(id, nx); if (!c || overlaps(nx, c)) continue; nx.push(c); }
+        }
+        else if (r < 0.62 || nx.length === 0) { const f = free(); if (!f.length) continue; const id = f[Math.floor(rnd() * f.length)]; const c = pickC(id, nx); if (!c || overlaps(nx, c)) continue; nx.push(c); }
         else if (r < 0.72) nx.splice(Math.floor(rnd() * nx.length), 1);
         else if (r < 0.9) { const i = Math.floor(rnd() * nx.length); const id = nx[i].m.item; const c = pickC(id, nx, i); if (!c || overlaps(nx, c, i)) continue; nx[i] = c; }
         else { const i = Math.floor(rnd() * nx.length); const f = free(); if (!f.length) continue; const id = f[Math.floor(rnd() * f.length)]; const c = pickC(id, nx, i); if (!c || overlaps(nx, c, i)) continue; nx[i] = c; }
@@ -947,7 +966,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       if (!next) continue;
       const e = ev(next);
       if (it < 40 && Math.abs(e.s) < 1e9 && Math.abs(curS) < 1e9 && e.s !== curS) dSamples.push(Math.abs(e.s - curS));
-      if (e.s >= curS || rnd() < Math.exp((e.s - curS) / T)) { cur = next; curS = e.s; if (e.s > bestS) { best = next; bestS = e.s; } }
+      if (e.s >= curS || rnd() < Math.exp((e.s - curS) / T)) { cur = next; curS = e.s; curDef = (e.school && e.school.cDeficit) || 0; if (e.s > bestS) { best = next; bestS = e.s; } }
     }
     const e = ev(best);
     return{manh:best.map(p=>({...p.m})),score:e.s,wins:e.wins,n:enemies.length,P:e.P,R:e.R,mq:e.mq,rules:e.rules,audit:e.audit,school:e.school,s:e.s};
@@ -1507,6 +1526,29 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     const polPacked=setted!==polished?await packFill(nv0,mode,polished):null;
     finalManh=await packFill(nv0,mode,finalManh);
     S.deadline=0;mark('final');
+    // Mức «Đủ phái»/«Thuần phái»: bộ xuất phát toàn đồ của phái dễ kẹt ở bộ yếu (phái tà: toàn món hồi máu, không thắng nổi trận). Thêm một đường tìm riêng: xếp bộ mạnh nhất không ràng phái, rồi kéo dần về ngưỡng nhận phái của game — bộ pha trộn (vừa đủ ô phái + món mạnh) thường hơn hẳn
+    let mixedM=null;
+    {
+      const sch0=(S.pref&&S.pref.school)||'tu_do',pw0=Number((S.pref&&(S.pref.pathW??S.pref.w))||0);
+      if(pw0>=2&&sch0!=='tu_do'&&!lockMode&&!S.abort){
+        const sv={pathW:S.pref.pathW,w:S.pref.w,school:S.pref.school};
+        let fs=null;
+        try{
+          S.pref.pathW=0;S.pref.w=0;S.pref.school='tu_do';
+          onProg?.(.96,'Thử bộ pha trộn 1/2');
+          let g0=await greedy(nv0,mode);
+          if(mode!=='danh')g0=await dpSeed(nv0,mode,g0);
+          g0=await packFill(nv0,mode,g0);
+          const fa=await anneal({nv0,mode,iters:Math.round(iters*.3),init:g0});
+          fs=fa.manh;
+        }finally{S.pref.school=sv.school;S.pref.pathW=sv.pathW;S.pref.w=sv.w;if(sv.pathW===undefined)delete S.pref.pathW;if(sv.w===undefined)delete S.pref.w}
+        if(fs&&fs.length&&!S.abort){
+          onProg?.(.975,'Thử bộ pha trộn 2/2');
+          const ma=await anneal({nv0,mode,iters:Math.round(iters*.55),init:fs,conv:true,heat:.05});
+          mixedM=await packFill(nv0,mode,ma.manh);
+        }
+      }
+    }
     const enemies=benchEnemies(nv.canhGioi,nv.tieuCanhGioi||0);
     const ev=makeEval(nv0,enemies,mode);
     const pack=list=>list.map(m=>({m,key:m.item+':'+m.x+','+m.y+','+m.xoay}));
@@ -1518,6 +1560,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       {manh:polished,e:ev(pack(polished))},
       {manh:setted,e:ev(pack(setted))},
       ...(polPacked?[{manh:polPacked,e:ev(pack(polPacked))}]:[]),
+      ...(mixedM&&mixedM.length?[{manh:mixedM,e:ev(pack(mixedM))}]:[]),
       ...A(seeds).filter(x=>A(x).length).map(x=>{const y=lockIds.size?x.filter(m=>!lockIds.has(m.item)):x;return{manh:y,e:ev(pack(y))}})
     ].sort((x,y)=>y.e.s-x.e.s);
     let best={manh:scored[0].manh,score:scored[0].e.s,s:scored[0].e.s,wins:scored[0].e.wins,n:enemies.length,P:scored[0].e.P,R:scored[0].e.R,mq:scored[0].e.mq,rules:scored[0].e.rules,audit:scored[0].e.audit,hypo:!!(S.pref&&S.pref.hypo)};
@@ -2769,7 +2812,13 @@ const HE_COLOR={kim:'#c3cad3',moc:'#8fb27a',thuy:'#7fa3c4',hoa:'#d58a6c',tho:'#d
 const TIER_CG=[0,0,1,2,3,4,5,99];
 const PHAM_TEN=['Phàm','Hoàng','Huyền','Địa','Thiên','Tiên','Thần','Nghịch Thiên'];
 const DIHOA_PCT=[0,0,6,8,10,12,15,20];
-const tierCg=it=>(it.tran_phai?4:TIER_CG[Math.max(1,Math.min(8,it.pham_cap||2))-1]);
+const tierCg=it=>{
+  if(it.tran_phai)return 4;
+  const n=Math.max(1,Math.min(8,it.pham_cap||2));
+  if(isNghichThien(it))return TIER_CG[7]; // Nghịch Thiên không «cũ» theo cảnh giới
+  try{const g=gameCore('character/pham')?.GRADES?.[n-1];const v=g&&Number(g.canhGioi);if(Number.isFinite(v))return v}catch{}
+  return TIER_CG[n-1];
+};
 const freshAt=(it,R)=>R<=tierCg(it)+1;
 const isTaItem=it=>!!SchoolDB.evilOf(it);
 const BUILDS_OLD=[
@@ -3261,7 +3310,7 @@ const ORDER_CFG={
 function orderBlock(id){
   const r=C.items.get(id);
   if(!r)return'Không có vật phẩm này.';
-  if(A(r.tag).includes('di_bao')||A(r.tag).includes('nghich_thien')||(r.pham_cap??0)>=8)return'Dị bảo (Nghịch Thiên) không đặt mua được.';
+  if(A(r.tag).includes('di_bao')||A(r.tag).includes('nghich_thien')||isNghichThien(r))return'Dị bảo (Nghịch Thiên) không đặt mua được.';
   if(!(r.gia>0))return'Vật này không có giá nên không đặt được.';
   if(!ORDER_CFG.mult[r.pham_cap])return(GRADE_NAMES[r.pham_cap]||'Phẩm này')+' không cho đặt hàng.';
   return'';
@@ -8227,7 +8276,7 @@ function qsBlock(id){
   if((nv.lockedItems||[]).includes(id))return'Đã khóa';
   if(it.loai==='lenh_bai'||it.tran_phai)return'Không bán được';
   if(!(it.gia>0))return'Không có giá';
-  if(Number(it.pham_cap)>=8||(it.tag||[]).includes?.('di_bao')||(it.tag||[]).includes?.('nghich_thien'))return'Bảo vật Nghịch Thiên';
+  if(isNghichThien(it)||(it.tag||[]).includes?.('di_bao')||(it.tag||[]).includes?.('nghich_thien'))return'Bảo vật Nghịch Thiên';
   return null;
 }
 function qsQuote(id){
