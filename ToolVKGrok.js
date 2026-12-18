@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const BUILD='20261217-game033-v169',ID='vkt2',g=window.game;
+const BUILD='20261218-game033-v172',ID='vkt2',g=window.game;
 if(!g?.state?.run||!g?.env?.content?.encounters||!g?.env?.world){alert('Game chưa sẵn sàng. Hãy vào một kiếp rồi chạy lại.');return}
 try{window.__VKT2__?.destroy?.()}catch{}
 document.getElementById(ID)?.remove();document.getElementById(ID+'-style')?.remove();document.getElementById(ID+'-fab')?.remove();
@@ -481,8 +481,15 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     for(const q of manh){const it=C().items.get(q?.m?.item||q?.item);if(!it)continue;const n=q.cells?q.cells.length:cellCount(it);total++;cTotal+=n;if(schoolMatch(school,null,null,it)){matched++;cMatched+=n}}
     const pw=Number((S.pref&&(S.pref.pathW??S.pref.w))||0);
     const strict=pw>=2&&!(S.pref&&S.pref._rx)&&SchoolDB.gridRecognized(school)&&!(S.pref&&S.pref._poolMatch===0);
-    const cNeed=(cTotal&&strict)?Math.ceil(cTotal*SchoolDB.recognize()-1e-9):0;
-    return{main:school,total,matched,need:0,deficit:0,cTotal,cMatched,cNeed,cDeficit:Math.max(0,cNeed-cMatched),cFrac:cNeed?Math.max(0,SchoolDB.recognize()-cMatched/cTotal):0};
+    let cNeed=(cTotal&&strict)?Math.ceil(cTotal*SchoolDB.recognize()-1e-9):0;
+    // Game chọn phái chiếm NHIỀU ô nhất (hòa → phái xếp trước theo tên khóa). Chỉ đủ 40% mà phái khác bằng/hơn thì game nhận phái khác → phải hơn mọi phái khác
+    const gk=SchoolDB.shadowOf(school)||school; // phái «bóng» (vd Huyết tu) game tính vào phái mẹ → so với phái mẹ
+    if(cNeed&&SchoolDB.list().some(x=>x.k===gk)){
+      const cnt=new Map();
+      for(const q of manh){const it=C().items.get(q?.m?.item||q?.item);if(!it)continue;const g=SchoolDB.gameSchoolOf(it);if(g&&g!==gk)cnt.set(g,(cnt.get(g)||0)+(q.cells?q.cells.length:cellCount(it)))}
+      for(const [g,n] of cnt)cNeed=Math.max(cNeed,n+(gk.localeCompare(g)<0?0:1));
+    }
+    return{main:school,total,matched,need:0,deficit:0,cTotal,cMatched,cNeed,cDeficit:Math.max(0,cNeed-cMatched),cFrac:cNeed?Math.max(0,cNeed/cTotal-cMatched/cTotal):0};
   }
   // Điều kiện bắt buộc của từng lối (đọc từ code game): Thể tu cần tâm pháp nhãn "the" đang thông (D4 → chiêu thể đánh bằng khí huyết);
   // lối ngự linh cần công pháp mở đúng loại ô; Kiếm tu cần kiếm ra chiêu đang thông. Thiếu thì bị trừ, đủ thì cộng — chỉ khi đã chọn theo lối.
@@ -1573,6 +1580,15 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     const out={},hypo=!!S.pref.hypo;
     for(const[i,mode]of['danh','tu','can'].entries()){
       out[mode]=await optimizeOne(nv,mode,iters,(f,l)=>onProg?.((i+f)/3,mode,l),Object.values(out).map(o=>o?.best?.manh).filter(Boolean));
+      // Phái chọn ở mức «Đủ phái/Thuần phái» mà bộ Chiến đấu chưa thắng nổi trận nào: ở mức tìm nhanh, đường tìm hay kẹt ở bộ toàn đồ phái (phái tà ở cảnh giới cao). Tự tính kỹ hơn một lượt riêng cho Chiến đấu rồi lấy bộ tốt hơn
+      if(mode==='danh'&&!S.abort&&out.danh?.best&&!out.danh.best.same&&Number(out.danh.best.wins)===0&&iters<1600){
+        const sch1=(S.pref&&S.pref.school)||'tu_do',pw1=Number((S.pref&&(S.pref.pathW??S.pref.w))||0);
+        if(sch1!=='tu_do'&&pw1>=2&&!Number(S.pref&&S.pref.lock)){
+          const it2=Math.min(1600,iters*4);
+          const r2=await optimizeOne(nv,'danh',it2,(f,l)=>onProg?.((i+f)/3,mode,'Phái này chưa thắng nổi trận — tính kỹ hơn'),[out.danh.best.manh]);
+          if(r2?.best&&!r2.best.same&&r2.best.s>out.danh.best.s)out.danh=r2;
+        }
+      }
       if(out[mode]?.best){
         out[mode].best.hypo=hypo;
         const bag=nv.tuiDo||{};
