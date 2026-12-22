@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const BUILD='20261218-game033-v172',ID='vkt2',g=window.game;
+const BUILD='20261222-game033-v174',ID='vkt2',g=window.game;
 if(!g?.state?.run||!g?.env?.content?.encounters||!g?.env?.world){alert('Game chưa sẵn sàng. Hãy vào một kiếp rồi chạy lại.');return}
 try{window.__VKT2__?.destroy?.()}catch{}
 document.getElementById(ID)?.remove();document.getElementById(ID+'-style')?.remove();document.getElementById(ID+'-fab')?.remove();
@@ -663,7 +663,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     if (S.pref) { S.pref._rx = false; S.pref._nBag = null; S.pref._relaxed = 0; }
     const school = p.school || 'tu_do';
     const strict = !!(school && school !== 'tu_do' && Number(p.pathW||p.w||0) >= 2);
-    let pool;
+    let pool, pwReal = null, bagOnly = false;
     if (!hypo) {
       // Cùng rule với giả định, chỉ giới hạn trong túi
       let pw = Number(p.pathW || p.w || 0);
@@ -697,7 +697,10 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
           return (ib.canh_gioi ?? 0) - (ia.canh_gioi ?? 0);
         });
       }
-    } else {
+      // Đường tìm phụ cho túi quá nhiều đồ: xếp hạng món trong túi theo đúng cách của «giả định»
+      pwReal = pw; if (p._rank) bagOnly = true;
+    }
+    if (hypo || bagOnly) {
       // Toàn bộ công pháp/pháp khí có hình, canh_gioi ≤ cảnh hiện tại (không cắt theo tier gắt)
       const scored = [];
       const modeHint = (S.pref && S.pref._mode) || '';
@@ -706,8 +709,8 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       // Ngoài lối: cg-1..cg · Đúng lối: cg-3..cg (thêm 1 bậc thấp hơn để đủ mảnh lấp / phủ lối)
       const cgMin = Math.max(0, cg - 1);
       const cgMinPath = Math.max(0, cg - 3);
-      let pw = Number(p.pathW || p.w || 0);
-      if (school !== 'tu_do' && pw >= 3) {
+      let pw = bagOnly ? pwReal : Number(p.pathW || p.w || 0);
+      if (!bagOnly && school !== 'tu_do' && pw >= 3) {
         // Lối có ít đồ trong cảnh giới này (vd. Phù tu / Trận tu / Khí tu): ép "chỉ đồ lối" sẽ để trống lưới → nới về "ưu tiên"
         let nMatch = 0;
         for (const [, it0] of c.items) {
@@ -721,6 +724,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       }
       for (const [id, it] of c.items) {
         if (!it || (it.loai !== 'cong_phap' && it.loai !== 'phap_khi') || !it.hinh) continue;
+        if (bagOnly && !((nv0.tuiDo || {})[id] > 0)) continue;
         const icg = it.canh_gioi ?? 0;
         if (icg > cg) continue;
         if (evilBlocked(nv0, it, school)) continue;
@@ -1549,7 +1553,25 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     const enemies=benchEnemies(nv.canhGioi,nv.tieuCanhGioi||0);
     const ev=makeEval(nv0,enemies,mode);
     const pack=list=>list.map(m=>({m,key:m.item+':'+m.x+','+m.y+','+m.xoay}));
+    // Túi quá nhiều đồ (>200 công pháp/pháp khí dùng được): đường tìm chính dễ loãng và sót bộ tốt → tìm thêm một lượt trên nhóm món xếp hạng cao trong túi; chỉ được chọn nếu điểm cao hơn
+    let rankM=null;
+    if(!(S.pref&&S.pref.hypo)&&!lockMode&&!S.abort){
+      const c1=C(),usable=Object.keys(nv0.tuiDo||{}).filter(id=>{const it=c1.items.get(id);return it&&(nv0.tuiDo[id]>0)&&(it.loai==='cong_phap'||it.loai==='phap_khi')&&it.hinh&&(it.canh_gioi??0)<=(nv0.canhGioi||0)}).length;
+      if(usable>200){
+        S.pref._rank=true;
+        try{
+          onProg?.(.985,'Túi nhiều đồ — tìm thêm trong nhóm tốt nhất');
+          let g1=await greedy(nv0,mode);
+          if(mode!=='danh')g1=await dpSeed(nv0,mode,g1);
+          g1=await packFill(nv0,mode,g1);
+          const ra=await anneal({nv0,mode,iters:Math.round(iters*.5),init:g1});
+          rankM=await packFill(nv0,mode,ra.manh);
+        }finally{delete S.pref._rank}
+        await buildCandidates(nv0,false); // trả lại phẩm chuẩn/thống kê của cả túi
+      }
+    }
     const scored=[
+      ...(rankM&&rankM.length?[{manh:rankM,e:ev(pack(rankM))}]:[]),
       {manh:a.manh,e:ev(pack(a.manh))},
       {manh:mid,e:ev(pack(mid))},
       {manh:b.manh,e:ev(pack(b.manh))},
@@ -1560,6 +1582,17 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       ...(mixedM&&mixedM.length?[{manh:mixedM,e:ev(pack(mixedM))}]:[]),
       ...A(seeds).filter(x=>A(x).length).map(x=>{const y=lockIds.size?x.filter(m=>!lockIds.has(m.item)):x;return{manh:y,e:ev(pack(y))}})
     ].sort((x,y)=>y.e.s-x.e.s);
+    // Gỡ bớt món kéo điểm xuống (vd. chế độ Cân bằng: thêm món chỉ thêm «nghịch» mà không thêm sức) — mỗi lượt bỏ món làm điểm tăng nhiều nhất, tới khi không còn món nào đáng bỏ
+    if(!S.abort&&scored[0].manh.length>1&&!(S.lockM&&S.lockM.length)&&!(S.reqIds&&S.reqIds.size)){
+      let cur=scored[0].manh,ce=scored[0].e;
+      for(let g=0;g<30&&cur.length>1;g++){
+        let bi=-1,be=ce;
+        for(let i=0;i<cur.length;i++){const e=ev(pack(cur.filter((_,j)=>j!==i)));if(e.s>be.s+1e-6){be=e;bi=i}}
+        if(bi<0)break;
+        cur=cur.filter((_,j)=>j!==bi);ce=be;
+      }
+      if(ce!==scored[0].e)scored.unshift({manh:cur,e:ce});
+    }
     let best={manh:scored[0].manh,score:scored[0].e.s,s:scored[0].e.s,wins:scored[0].e.wins,n:enemies.length,P:scored[0].e.P,R:scored[0].e.R,mq:scored[0].e.mq,rules:scored[0].e.rules,audit:scored[0].e.audit,hypo:!!(S.pref&&S.pref.hypo)};
     // Tắt khóa để chấm lại bộ ĐẦY ĐỦ (món khóa + món mới) bằng đúng phép chấm thường
     if(S.lockM&&S.lockM.length){best.manh=[...best.manh,...S.lockM.map(m=>({...m}))];S.lockC=null}
