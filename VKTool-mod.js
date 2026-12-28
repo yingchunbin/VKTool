@@ -1,5 +1,5 @@
 // Vạn Kiếp Trợ Thủ — bản MOD cho Vạn Kiếp Tu Tiên (cài bằng link hoặc tệp ở Cấu hình → Mods → Cài mod).
-// Build 20261226-game033-v186. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
+// Build 20261226-game033-v188. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
 (window.tuTienMods ??= []).push({
   id: 'van_kiep_tro_thu',
   ready() {
@@ -10,7 +10,7 @@
       try {
 ;(()=>{
 'use strict';
-const BUILD='20261226-game033-v186',ID='vkt2',g=window.game;
+const BUILD='20261226-game033-v188',ID='vkt2',g=window.game;
 if(!g?.state?.run||!g?.env?.content?.encounters||!g?.env?.world){alert('Game chưa sẵn sàng. Hãy vào một kiếp rồi chạy lại.');return}
 try{window.__VKT2__?.destroy?.()}catch{}
 document.getElementById(ID)?.remove();document.getElementById(ID+'-style')?.remove();document.getElementById(ID+'-fab')?.remove();
@@ -402,60 +402,91 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
 
   // ───────────────────────── 3. Mô phỏng trận ─────────────────────────
   const enemyRosterCache=new Map();
-  // Trận mẫu: CHỈ quái muc=tinh_anh|boss (đọc từ content). Không lấy thuong, không dùng danh sách ID cố định.
-  // Ma trận: cùng cảnh giới × 4 tiểu cảnh (0..3); hơn 1 cảnh giới × tiểu cảnh đầu (0).
+  /* TRẬN MẪU — dựng bằng chính hàm của game, đọc từ content nên địch / sự kiện mới thêm vào là tự có, không liệt kê tên nào.
+     • Phần chính: trận THẬT mà các sự kiện ở cảnh giới của nhân vật khai báo (game tự chọn địch, địch đi kèm, đồng minh, ai đánh trước, ngự thú địch).
+     • Phần thử thách: tinh anh / thủ lĩnh có cảnh giới gốc gần nhân vật nhất, ở cùng cảnh giới và hơn một cảnh giới.
+     • Mỗi trận đánh 2 lượt may rủi khác nhau; nhân vật vào trận với đầy khí huyết. */
+  const SC_EVENT=30, SC_TOTAL=40, SC_SEEDS=2;
+  const hash32=(str)=>{let h=2166136261;for(let i=0;i<str.length;i++)h=Math.imul(h^str.charCodeAt(i),16777619);return h>>>0};
+  const byHash=(f)=>(a,b)=>hash32(f(a))-hash32(f(b));
+  const sumHp=(list)=>A(list).reduce((s,u)=>s+(u.khiHuyetToiDa||0),0);
+  // Lấy n phần tử rải đều theo độ khó (tổng khí huyết phe địch), nghiêng về phía khó
+  function spread(list,n){
+    if(list.length<=n)return list.slice();
+    const q=list.slice().sort((x,y)=>x.hp-y.hp),out=[];
+    for(let i=0;i<n;i++){const t=n<2?1:i/(n-1);out.push(q[Math.min(q.length-1,Math.round(Math.sqrt(t)*(q.length-1)))])}
+    const seen=new Set(out);for(const x of q.slice().reverse()){if(seen.size>=n)break;seen.add(x)}
+    return [...seen];
+  }
+  function combatEffects(x,out,d=0){
+    if(!x||typeof x!=='object'||d>12)return out;
+    if(typeof x.combat==='string')out.push(x);
+    for(const k in x)combatEffects(x[k],out,d+1);
+    return out;
+  }
+  function eventScenarios(cg,tc){
+    const c=C(),resolve=gameCore('encounter/encounter')?.resolveVars,request=gameCore('combat/combat')?.taoRequest,sides=gameCore('combat/setup')?.dungCacBen;
+    if(!resolve||!request||!sides||!c.encounters){S.benchErr='game thiếu hàm dựng trận sự kiện';return[]}
+    const run0=structuredClone(g.state.run),meta=JSON.stringify(g.state.meta||{});
+    Object.assign(run0.nhanVat,{canhGioi:cg,tieuCanhGioi:tc,thuongThe:0});
+    const list=[];
+    for(const[id,enc]of c.encounters){const r=enc.tags?.canh_gioi;if(!r||cg<r[0]||cg>r[1])continue;const fx=combatEffects(enc.choices,[]);if(fx.length)list.push([id,enc,fx])}
+    list.sort(byHash(x=>x[0]));
+    const got=[],perEnemy=new Map();
+    for(const[id,enc,fx]of list){
+      if(got.length>=220)break;
+      try{
+        const rng=(k)=>S.core.fn.fromSeed('vktt|tran-mau|'+id+'|'+k);
+        const env={...g.env,run:{...run0,nhanVat:structuredClone(run0.nhanVat),npc:structuredClone(run0.npc||{})},meta:JSON.parse(meta),noticeLines:[],rngFor:rng};
+        const vars=resolve(env,enc,run0.viTri,{},rng('vars'));
+        if(!vars)continue;
+        const slot={id,slot:run0.viTri,vars,nodeFlags:{}};env.run.active=slot;env.enc=slot;
+        const e=fx[hash32(id)%fx.length],req=request(env,e.combat,e,rng('req'));
+        if(!req||req.realmCap||req.stageDown)continue;
+        const s=sides(env,req),foes=A(s.dich);
+        if(!foes.length||(perEnemy.get(req.enemyId)||0)>=2)continue;
+        perEnemy.set(req.enemyId,(perEnemy.get(req.enemyId)||0)+1);
+        const bands=A(s.fam?.bands).filter(b=>b.side==='dich');
+        got.push({key:'sk|'+id+'|'+req.enemyId,E:foes,req,dm:A(s.dm),bands,fam:bands.length?s.fam:null,hp:sumHp(foes),hard:foes.some(u=>u.muc==='tinh_anh'||u.muc==='boss'),many:foes.length>1});
+      }catch(err){S.benchErr=String(err?.message||err)}
+    }
+    const hard=got.filter(x=>x.hard),many=got.filter(x=>!x.hard&&x.many),one=got.filter(x=>!x.hard&&!x.many);
+    const out=[...spread(hard,14),...spread(many,12)];
+    out.push(...spread(one,SC_EVENT-out.length));
+    if(out.length<SC_EVENT){const seen=new Set(out);out.push(...spread(got.filter(x=>!seen.has(x)),SC_EVENT-out.length))}
+    return out;
+  }
+  function challengeScenarios(cg,tc,n){
+    const K=S.core,c=C(),out=[];
+    const pool=[...c.enemies].filter(([,d])=>d&&(d.muc==='tinh_anh'||d.muc==='boss')&&!d.guong).sort(byHash(x=>x[0]));
+    // cảnh giới gốc gần nhất trước; trong cùng khoảng cách, xen kẽ thủ lĩnh và tinh anh
+    const dist=(d)=>Math.abs((d.canh_gioi??0)-cg);
+    const boss=pool.filter(x=>x[1].muc==='boss').sort((a,b)=>dist(a[1])-dist(b[1])),elite=pool.filter(x=>x[1].muc!=='boss').sort((a,b)=>dist(a[1])-dist(b[1]));
+    const picked=[];for(let i=0;picked.length<n&&(i<boss.length||i<elite.length);i++){if(boss[i])picked.push(boss[i]);if(elite[i]&&picked.length<n)picked.push(elite[i])}
+    const higher=Math.round(picked.length*.3);
+    picked.forEach(([id,def],i)=>{
+      const up=i>=picked.length-higher,rc=up?cg+1:cg,rt=up?0:(tc+i)%4;
+      try{const u=K.Ga({...def,canh_gioi:rc,tieu_canh_gioi:rt},c,{muc:def.muc});out.push({key:'tt|'+id+'|'+rc+'.'+rt,E:[u],req:{enemyId:id},dm:[],bands:[],fam:null,hp:sumHp([u])})}
+      catch(err){S.benchErr=String(err?.message||err)}
+    });
+    return out;
+  }
   function allGameEnemies(cg,tcP=0){
-    const K=S.core,c=C(),MAX_BASE=12;
-    const key=`${K.bundle||'game'}|${cg}|elite-boss|cg4tc+cg1tc0|${c.enemies.size}|${MAX_BASE}`;
+    const c=C(),key=`${S.core.bundle||'game'}|${cg}.${tcP}|${c.enemies.size}|${c.encounters?.size||0}|${g.state.run?.seed||''}`;
     if(enemyRosterCache.has(key))return enemyRosterCache.get(key);
-    // Chỉ lấy định nghĩa gốc có muc tinh_anh hoặc boss — không ép muc lên quái thường
-    const pool=[...c.enemies].filter(([,def])=>{
-      const m=def&&def.muc;
-      return m==='tinh_anh'||m==='boss';
-    }).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
-    const picked=[];
-    if(pool.length<=MAX_BASE)picked.push(...pool);
-    else{
-      const used=new Set();
-      // rải đều theo index để đủ boss + tinh anh, tránh cụm ID cố định
-      for(let i=0;i<MAX_BASE;i++){
-        const at=Math.min(pool.length-1,Math.floor(i*(pool.length-1)/(MAX_BASE-1)));
-        const x=pool[at];
-        if(!used.has(x[0])){used.add(x[0]);picked.push(x)}
-      }
-      // bảo đảm có ít nhất vài boss nếu pool còn
-      const bosses=pool.filter(([,d])=>d.muc==='boss');
-      for(const x of bosses){
-        if(picked.length>=MAX_BASE)break;
-        if(!used.has(x[0])){used.add(x[0]);picked.push(x)}
-      }
-    }
+    const ev=eventScenarios(cg,tcP);
+    const base=[...ev,...challengeScenarios(cg,tcP,SC_TOTAL-ev.length)];
     const out=[];
-    const selfCg=Math.max(0,Number(cg)||0);
-    // cùng cảnh giới: 4 tiểu cảnh giới
-    let nTc=3;try{if(typeof tieuTop==='function')nTc=tieuTop()}catch{}
-    const sameTcs=Array.from({length:nTc+1},(_,i)=>i);
-    // hơn 1 cảnh giới: chỉ tiểu cảnh đầu
-    const higherTcs=[0];
-    for(const [id,def] of picked){
-      const muc=def.muc; // tinh_anh | boss — giữ nguyên từ content
-      for(const tc of sameTcs){
-        try{
-          out.push({id:`${id}|cg${selfCg}|tc${tc}|${muc}`,baseId:id,realm:selfCg,tc,muc,E:K.Ga({...def,canh_gioi:selfCg,tieu_canh_gioi:tc},c,{muc})});
-        }catch{}
-      }
-      for(const tc of higherTcs){
-        try{
-          out.push({id:`${id}|cg${selfCg+1}|tc${tc}|${muc}`,baseId:id,realm:selfCg+1,tc,muc,E:K.Ga({...def,canh_gioi:selfCg+1,tieu_canh_gioi:tc},c,{muc})});
-        }catch{}
-      }
-    }
+    for(let k=0;k<SC_SEEDS;k++)for(const sc of base)out.push({...sc,id:sc.key+'|'+k,seed:hash32(sc.key+'|'+k)});
+    out.base=base.length;
     enemyRosterCache.set(key,out);return out
   }
   const benchEnemies=allGameEnemies;
   // Khi tìm kiếm (ủ nhiệt / lấp hố / đánh bóng) chỉ mô phỏng một phần trận mẫu (rải đều theo cảnh giới + tiểu cảnh); bước chấm kết quả cuối vẫn dùng đủ bộ.
   // Tu luyện gần như không cần trận (trọng số 0,05) nên lấy rất ít. Trước đây mỗi lần chấm chạy 60 trận → ~43% thời gian nằm ở mô phỏng trận.
-  const benchFast=(cg,tc,mode)=>{const all=allGameEnemies(cg,tc),k=mode==='tu'?10:2;return all.length<=8?all:all.filter((_,i)=>i%k===0)};
+  const benchFast=(cg,tc,mode)=>{const all=allGameEnemies(cg,tc),n=all.base||all.length,k=mode==='tu'?10:1;if(n<=8)return all.slice(0,n);
+    // mỗi trận một lượt may rủi; rải đều các loại trận
+    const out=[];for(let i=0;i<n;i+=k)out.push(all[i+(all.length>n&&(i/k)%2?n:0)]);return out};
   /* Phẩm đồ lấp hố. Game không nhân sức theo phẩm (số liệu nằm sẵn trong từng món; phẩm thấp so với pháp lực còn bị trần chiêu và giảm hiệu ứng đồ cũ),
      nên một món phẩm thấp so với cảnh giới đóng góp gần như 0. Điểm cộng "lấp ô / thêm mảnh" chỉ là mồi cho thuật toán — không được tính cho món quá thấp phẩm,
      và packFill (pha lấp hố cuối) không nhét món đó. Ngưỡng: phẩm ≥ phẩm chuẩn − khoảng cho phép (mặc định 2). */
@@ -521,22 +552,29 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
   }
   const fightMemo = new Map();
   const jk = (o) => JSON.stringify(o, (k, v) => (v instanceof Map || v instanceof Set ? [...v] : v));
-  function fight(P, E, fam) {
-    const key = jk(P) + '§' + jk(E) + (fam ? '§' + jk(fam) : '');
+  function fight(P, sc, fam) {
+    const key = jk(P) + '§' + sc.id + (fam ? '§' + jk(fam) : '');
     let r = fightMemo.get(key);
     if (r) return r;
-    const x = fightRun(P, E, fam);
+    const x = fightRun(P, sc, fam);
     r = { thang: x.thang, nHiep: x.nHiep, khiHuyetThapNhat: x.khiHuyetThapNhat, stTa: x.stTa, ketQua: x.ketQua && { enemyFled: x.ketQua.enemyFled } };
     if (fightMemo.size > 60000) fightMemo.clear();
     fightMemo.set(key, r);
     return r;
   }
-  function fightRun(P, E, fam) {
-    if (fam) try {
-      const tran = gameCore('combat/setup').taoTran(structuredClone(P), structuredClone(E), {}, 1, [], structuredClone(fam));
+  function fightRun(P, sc, fam) {
+    try {
+      const ta = structuredClone(P), mult = sc.req.playerPower;
+      if (mult && mult !== 1) { // giống game: hệ số sức người chơi của riêng trận đó
+        if (ta.spellPower !== undefined) ta.spellPower *= mult;
+        if (ta.bodyPower !== undefined) ta.bodyPower *= mult;
+        ta.chieu = ta.chieu.map((m) => ({ ...m, uy: m.uy * mult }));
+      }
+      const f = sc.bands.length ? { ...(fam || { ...sc.fam, roster: [] }), bands: sc.bands } : fam;
+      const tran = gameCore('combat/setup').taoTran(ta, structuredClone(sc.E), structuredClone(sc.req), sc.seed, structuredClone(sc.dm), f ? structuredClone(f) : null);
       return gameCore('combat/autoCombat').moPhongTran(tran, C());
     } catch (err) { S.famErr = String(err?.message || err); }
-    try { return S.core.eJ(P, E, {}); } catch { return { thang: false, nHiep: 30, khiHuyetThapNhat: 0, stTa: 0 }; }
+    return { thang: false, nHiep: 30, khiHuyetThapNhat: 0, stTa: 0 };
   }
 
   // ───────────────────────── 4. Tối ưu kinh mạch ─────────────────────────
@@ -708,7 +746,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
     for (const m of nv.kinhMach.manh) if (nv.tuiDo && nv.tuiDo[m.item] != null) t[m.item] = nv.tuiDo[m.item];
     return { ...nv, tuiDo: t };
   }
-  function makeEval(nv0,enemies,mode){const K=S.core,c=C(),cache=new Map();let refTu;return (manh0,thr)=>{const manh=LW(manh0);const key=mode+'|'+manh.map(p=>p.key).sort().join('|');if(cache.has(key))return cache.get(key);const nv=nvFork(nv0);nv.kinhMach.manh=manh.map(p=>({...p.m}));applyMastery(nv);const R=K.Rt(nv,c),P=K.Vr(slimBag(nv,nv0),c),mq=meridianQuality(R,P,mode),dead=mq.dead;let gc=null;if(!dead&&mode!=='danh'){if(refTu===undefined){const n0=clone(nv0);n0.kinhMach.manh=[];refTu=gameCult(n0)?.tuVi||0}gc=gameCult(nv)}let fightScore=0,wins=0;const fam=dead?null:companionsOf(nv);let ub0=null;if(thr!==undefined&&!dead&&mode!=='tu'){const fs1=fillStat(manh),sp1=mq.sp||spiritModel(P),toc1=tocReal(R),dp1=R.biDong?.dot_pha||0;
+  function makeEval(nv0,enemies,mode){const K=S.core,c=C(),cache=new Map();let refTu;return (manh0,thr)=>{const manh=LW(manh0);const key=mode+'|'+manh.map(p=>p.key).sort().join('|');if(cache.has(key))return cache.get(key);const nv=nvFork(nv0);nv.kinhMach.manh=manh.map(p=>({...p.m}));applyMastery(nv);nv.thuongThe=0;const R=K.Rt(nv,c),P=K.Vr(slimBag(nv,nv0),c),mq=meridianQuality(R,P,mode),dead=mq.dead;let gc=null;if(!dead&&mode!=='danh'){if(refTu===undefined){const n0=clone(nv0);n0.kinhMach.manh=[];refTu=gameCult(n0)?.tuVi||0}gc=gameCult(nv)}let fightScore=0,wins=0;const fam=dead?null:companionsOf(nv);let ub0=null;if(thr!==undefined&&!dead&&mode!=='tu'){const fs1=fillStat(manh),sp1=mq.sp||spiritModel(P),toc1=tocReal(R),dp1=R.biDong?.dot_pha||0;
         let x=preferenceScore(manh,mode)+schoolDominanceScore(manh,mode)+pathShareScore(manh,mode)+schoolReqScore(nv,R)+reqPenalty(manh,R);
         for(const p of manh){const it0=C().items.get(p.m?p.m.item:p.item);if(it0&&evilBlocked(nv0,it0,S.pref&&S.pref.school))x-=4000}
         if(mode==='danh'){const ll=P.linhLucMoiLuot||0;if(sp1.n&&sp1.minCost&&ll<sp1.minCost&&sp1.maxll<sp1.minCost)x-=12000;if(sp1.n<1)x-=6000;
@@ -716,9 +754,9 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
         else{const ktm0=R.biDong?.khang_tam_ma||0;let ktm1=ktm0;try{if(K.dmc&&ktm0>0){const v=K.dmc(ktm0);if(Number.isFinite(v))ktm1=v}}catch{}
           const de=Math.min(0.12,Math.max(0,dp1)),ph=breakPenalty(mq.nghich||0,nv),cult=gc&&gc.tuVi!==null?Math.max(0,de*30000-ph*20000+gc.tiLe*8000+((gc.tuVi!==null&&refTu>0?gc.tuVi/refTu-1:toc1))*1000+ktm1*150):Math.max(0,toc1*2200+de*8000-ph*8000+ktm1*400);
           x+=cult*.45+mq.score+((toc1<=0?-15000:0)+(de<=0?-20000:0))-(mq.nghich||0)*3000+fs1.f*32+(fs1.n-fs1.low*6)*60;ub0={base:x,win:500,f:1}}}
-      let left=enemies.length;if(!dead)for(const{E}of enemies){
+      let left=enemies.length;if(!dead)for(const sc of enemies){
         // Trận thắng cho tối đa 180 điểm trận: ngay cả thắng hết phần còn lại mà vẫn dưới ngưỡng thì cách xếp này chắc chắn bị loại
-        if(ub0){const ub=ub0.base+(wins+left)*ub0.win+(fightScore+180*left)*ub0.f;if(ub<thr-1)return{s:ub,wins,n:enemies.length,P,R,mq,school:schoolStats(manh),cut:true}}left--;const r=fight(P,E,fam),hp=Math.max(0,Math.min(1,(r.khiHuyetThapNhat||0)/Math.max(1,P.khiHuyetToiDa))),dealt=Math.min(1,(r.stTa||0)*Math.max(1,r.nHiep||1)/Math.max(1,E.khiHuyetToiDa));if(r.thang){wins++;fightScore+=100+30*hp+50/Math.max(1,r.nHiep||1)}else if(r.ketQua&&r.ketQua.enemyFled){wins++;fightScore+=70+15*hp}else fightScore+=45*dealt}const toc=tocReal(R),dp=R.biDong?.dot_pha||0,ktm=(()=>{const raw=R.biDong?.khang_tam_ma||0;try{if(K.dmc&&raw>0){const v=K.dmc(raw);if(Number.isFinite(v))return v}}catch{}return raw})(),nghich=mq.nghich||0;
+        if(ub0){const ub=ub0.base+(wins+left)*ub0.win+(fightScore+180*left)*ub0.f;if(ub<thr-1)return{s:ub,wins,n:enemies.length,P,R,mq,school:schoolStats(manh),cut:true}}left--;const r=fight(P,sc,fam),hp=Math.max(0,Math.min(1,(r.khiHuyetThapNhat||0)/Math.max(1,P.khiHuyetToiDa))),dealt=Math.min(1,(r.stTa||0)*Math.max(1,r.nHiep||1)/Math.max(1,sc.hp));if(r.thang){wins++;fightScore+=100+30*hp+50/Math.max(1,r.nHiep||1)}else if(r.ketQua&&r.ketQua.enemyFled){wins++;fightScore+=70+15*hp}else fightScore+=45*dealt}const toc=tocReal(R),dp=R.biDong?.dot_pha||0,ktm=(()=>{const raw=R.biDong?.khang_tam_ma||0;try{if(K.dmc&&raw>0){const v=K.dmc(raw);if(Number.isFinite(v))return v}}catch{}return raw})(),nghich=mq.nghich||0;
       // Code game: phản phệ đột phá = min(0.15, 0.03*diemNghich*phanPhe); trần công pháp dot_pha = 0.12 (md)
       // Điểm nghịch: mảnh tương khắc kề nhau / nằm quá nửa trên ô khắc (tooltip game)
       const phaPhe=breakPenalty(nghich,nv),dpEff=Math.min(0.12,Math.max(0,dp));
@@ -1657,6 +1695,14 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
         }
       }
     }
+    // Cân bằng: xuất phát từ bộ Chiến đấu, gài thêm món đột phá rồi chỉnh tiếp. Không có đường này, tìm kiếm dễ kẹt ở bộ tu tốt mà gần như không đánh được
+    let fromFight=null;
+    if(mode==='can'&&!lockMode&&!S.abort&&A(seeds?.[0]).length){
+      let g3=await dpSeed(nv0,mode,A(seeds[0]).map(m=>({...m})));
+      g3=await packFill(nv0,mode,g3);
+      const ca=await anneal({nv0,mode,iters:Math.round(iters*.4),init:g3,heat:.3});
+      fromFight=await packFill(nv0,mode,ca.manh);
+    }
     const enemies=benchEnemies(nv.canhGioi,nv.tieuCanhGioi||0);
     const ev=makeEval(nv0,enemies,mode);
     const pack=list=>list.map(m=>({m,key:m.item+':'+m.x+','+m.y+','+m.xoay}));
@@ -1687,6 +1733,7 @@ const BuildEngine=(()=>{const S={core:null,abort:false,pref:{},results:null};
       {manh:setted,e:ev(pack(setted))},
       ...(polPacked?[{manh:polPacked,e:ev(pack(polPacked))}]:[]),
       ...(mixedM&&mixedM.length?[{manh:mixedM,e:ev(pack(mixedM))}]:[]),
+      ...(fromFight&&fromFight.length?[{manh:fromFight,e:ev(pack(fromFight))}]:[]),
       ...A(seeds).filter(x=>A(x).length).map(x=>{const y=lockIds.size?x.filter(m=>!lockIds.has(m.item)):x;return{manh:y,e:ev(pack(y))}})
     ].sort((x,y)=>y.e.s-x.e.s);
     // Gỡ bớt món kéo điểm xuống (vd. chế độ Cân bằng: thêm món chỉ thêm «nghịch» mà không thêm sức) — mỗi lượt bỏ món làm điểm tăng nhiều nhất, tới khi không còn món nào đáng bỏ
@@ -3186,7 +3233,7 @@ function buildResultHtml(){
     grid=(cached||BuildEngine.drawGridGameNow(BuildEngine.nvNow(),b.manh)).replace('class="vk-img"','class="grid-img" data-gk="'+(gk.length>200?gk.slice(0,200):gk).replace(/"/g,'')+'"');
     if(!cached){const nvA=BuildEngine.nvNow(),mA=b.manh;BuildEngine.drawGridIcons(nvA,mA).then(h=>{if(!h)return;window.__vkGridIc.set(gk,h);const key=(gk.length>200?gk.slice(0,200):gk).replace(/"/g,'');document.querySelectorAll('img.grid-img').forEach(el=>{if(el.dataset.gk===key){const m=/src="([^"]+)"/.exec(h);if(m)el.src=m[1]}})}).catch(()=>{})}
   }catch{}
-  const modeNote=bld.mode==='danh'?'Bộ Chiến đấu tối ưu số trận thắng trên trận mẫu (tinh anh/boss).'
+  const modeNote=bld.mode==='danh'?'Bộ Chiến đấu tối ưu số trận thắng trên trận mẫu.'
     :bld.mode==='tu'?'Bộ Tu luyện chuyên bế quan/đột phá: bắt buộc có đột phá công pháp đến trần 12%; vượt trần thì dồn sang tốc độ tu luyện + kháng tâm ma; không để điểm nghịch (mỗi điểm −3% đột phá × phản phệ thể chất, tối đa −15%). Số thắng chỉ để tham khảo.'
     :'Bộ Cân bằng: giữ số thắng trận mẫu ở mức khá và vẫn có đột phá + tốc độ tu luyện, hạn chế điểm nghịch.';
   // Chỉ mảnh thông. Format: Tên · Hệ/Cảnh/xHệSố  (vd Thủy/Hóa Thần/x1.25) — không kèm phẩm
@@ -3301,7 +3348,7 @@ function buildResultHtml(){
     +(pieces.length?pieceRows:'<div class="sub">Không đọc được danh sách mảnh.</div>')
     +'<details class="vk-det" style="margin-top:12px"'+(window.__vkDetOpen?' open':'')+' ontoggle="window.__vkDetOpen=this.open"><summary style="cursor:pointer;font-weight:700;color:var(--gold);padding:6px 0">▸ Thông số chi tiết (chiến đấu · chiêu thức · tu luyện · bộ đồ)</summary>'
     +head('Chiến đấu')
-    +kv('Thắng trận mẫu (tinh anh/boss)',sg(winsN,winsC,null,.5)+' / '+nEn,clsD(winsN,winsC))
+    +kv('Thắng trận mẫu',sg(winsN,winsC,null,.5)+' / '+nEn,clsD(winsN,winsC))
     +kv('Khí huyết tối đa',sg(hpN,hpC,Math.round,.5),clsD(hpN,hpC))
     +kv('Linh lực hồi mỗi lượt',sg(P.linhLucMoiLuot||0,cP.linhLucMoiLuot||0,null,.05),clsD(P.linhLucMoiLuot||0,cP.linhLucMoiLuot||0))
     +kv('Linh lực tối đa (bình)',sg(P.linhLucToiDa||0,cP.linhLucToiDa||0,null,.05),clsD(P.linhLucToiDa||0,cP.linhLucToiDa||0))
@@ -3406,7 +3453,7 @@ VIEWS.build=()=>{
       +'<div class="sub" style="margin-top:8px">Đồ lắp gợi ý ở '+E(cgTen(R))+':</div>'
       +rSel+picksHtml+'</div>'):'')
     +'<div class="panel"><b style="color:var(--gold)">Xếp kinh mạch tối ưu</b>'
-    +'<div class="sub" style="margin-bottom:8px">Trận mẫu: tinh anh + boss. Dùng đồ trong túi, theo lối và thông số trên.</div>'
+    +'<div class="sub" style="margin-bottom:8px">Trận mẫu: các trận trong sự kiện của cảnh giới này + tinh anh, thủ lĩnh; mỗi trận đánh 2 lần, đầy khí huyết. Dùng đồ trong túi, theo lối và thông số trên.</div>'
     +'<div class="acts" style="flex-wrap:wrap;gap:4px">'
     +'<button class="btn pri" id="b-go" style="padding:4px 8px;font-size:12px" '+(bld.busy?'disabled':'')+'>'+(bld.busy?'…':'Phân tích thực tế')+'</button>'
     +'<button class="btn" id="b-go-hypo" style="padding:4px 8px;font-size:12px" '+(bld.busy?'disabled':'')+' title="Cùng thuật toán; pool = toàn đồ game phù hợp cảnh giới">Phân tích giả định</button>'
