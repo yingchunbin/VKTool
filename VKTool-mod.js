@@ -1,5 +1,5 @@
 // Vạn Kiếp Trợ Thủ — bản MOD cho Vạn Kiếp Tu Tiên (cài bằng link hoặc tệp ở Cấu hình → Mods → Cài mod).
-// Build 20261226-game033-v192. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
+// Build 20261231-game036-v195. Cùng mã với bản bookmarklet; chỉ khác chỗ khởi động: đợi game sẵn sàng rồi tự mở.
 (window.tuTienMods ??= []).push({
   id: 'van_kiep_tro_thu',
   ready() {
@@ -10,7 +10,7 @@
       try {
 ;(()=>{
 'use strict';
-const BUILD='20261226-game033-v192',ID='vkt2',g=window.game;
+const BUILD='20261231-game036-v195',ID='vkt2',g=window.game;
 if(!g?.state?.run||!g?.env?.content?.encounters||!g?.env?.world){alert('Game chưa sẵn sàng. Hãy vào một kiếp rồi chạy lại.');return}
 try{window.__VKT2__?.destroy?.()}catch{}
 document.getElementById(ID)?.remove();document.getElementById(ID+'-style')?.remove();document.getElementById(ID+'-fab')?.remove();
@@ -33,6 +33,10 @@ const hasSlot=id=>{if(id==null||id==='')return false;try{return typeof W.hasSlot
 const info=slot=>{try{return W.info(slot)}catch{return null}};
 const num=(fn,slot)=>{try{const v=typeof g[fn]==='function'?+g[fn](slot):NaN;return Number.isFinite(v)?v:NaN}catch{return NaN}};
 const travelTo=slot=>num('travelYears',slot),milesTo=slot=>num('distanceLi',slot);
+/* Gọi thẳng luật của game (bản 0.3.6d trở lên); không có thì trả null để dùng cách tính dự phòng */
+const coreOf=(m,f)=>{try{const x=window.tuTien?.core?.[m]?.[f];return typeof x==='function'?x:null}catch{return null}};
+let _live=null;
+const liveCtx=()=>{if(_live)return _live;try{_live=g.readCtx?.()||null}catch{_live=null}if(_live)setTimeout(()=>{_live=null},0);return _live};
 const fmtTime=t=>{if(!N(t))return'—';const y=Number(t),d=Math.round(y*360);if(d<30)return`${Math.max(1,d)} ngày`;const m=Math.round(y*12);if(m<12)return`${m} tháng`;return`${F(Math.round(y*10)/10)} năm`};
 const fmtMiles=d=>N(d)?`${F(Math.round(d))} dặm`:'—';
 const explored=slot=>A(run().daKhamPha).includes(slot);
@@ -44,7 +48,7 @@ const seedInt=(s,r)=>r[0]+Math.floor(seedNext(s)*(r[1]-r[0]+1));
 let noiByLoaiCache=null;
 const noiByLoai=()=>noiByLoaiCache||(noiByLoaiCache=(()=>{const m=new Map();for(const d of C.noiChon?.values?.()||[])for(const l of A(d.loai))m.set(l,d);return m})());
 function placeDef(slot,r=run()){const ch=r?.noiChon?.[slot];if(ch?.chuNhan)return C.noiChon?.get?.('noi.dong_phu')||null;const i=info(slot);if(!i?.slot?.co_dinh||!i.diaDanh)return null;const d=noiByLoai().get(i.diaDanh.loai)||null;return d&&ch?.biDiet!==undefined?(C.noiChon?.get?.('noi.phe_tich')||d):d}
-function placeWindow(slot,r=run()){const km=placeDef(slot,r)?.khai_mo;if(!km)return null;const a=`${r.seed}|khai_mo|${slot}`,period=seedInt(`${a}|chu_ky`,km.chu_ky_nam),span=Math.min(seedInt(`${a}|mo`,km.mo_nam),period-1),phase=Math.floor(seedNext(`${a}|pha`)*period),c=r.nam-phase,u=Math.floor(c/period),open=c-u*period<span,cycle=open?u:u+1,opensAt=phase+cycle*period;return{open,cycle,opensAt,closesAt:opensAt+span,period,span}}
+function placeWindow(slot,r=run()){try{const F=coreOf('world/places','secretRealmWindow'),e=F&&liveCtx();if(e){const w=F(e,r,slot);return w?{...w,span:w.closesAt-w.opensAt}:null}}catch{}const km=placeDef(slot,r)?.khai_mo;if(!km)return null;const a=`${r.seed}|khai_mo|${slot}`,period=seedInt(`${a}|chu_ky`,km.chu_ky_nam),span=Math.min(seedInt(`${a}|mo`,km.mo_nam),period-1),phase=Math.floor(seedNext(`${a}|pha`)*period),c=r.nam-phase,u=Math.floor(c/period),open=c-u*period<span,cycle=open?u:u+1,opensAt=phase+cycle*period;return{open,cycle,opensAt,closesAt:opensAt+span,period,span}}
 function closedYears(slot,r=run()){const ch=r?.noiChon?.[slot],a=N(ch?.moLai)&&+ch.moLai>+r.nam?+ch.moLai-+r.nam:0,w=placeWindow(slot,r);if(!w)return a;const s=w.open?(ch?.enteredCycle===w.cycle?w.opensAt+w.period-r.nam:0):w.opensAt-r.nam;return Math.max(a,s)}
 /* Tới nơi sau t năm thì cửa có mở không, và còn mở được bao lâu */
 function openOnArrival(slot,t){const r=run(),r2={...r,nam:r.nam+(N(t)?t:0)},ch=r.noiChon?.[slot];if(N(ch?.biDiet)&&+ch.biDiet<=r2.nam)return{ok:false,reason:'Đã thành phế tích'};if(ch?.chuNhan)return{ok:false,reason:'Động phủ có chủ'};const c=closedYears(slot,r2);if(c>0)return{ok:false,reason:`Còn đóng cửa ${fmtTime(c)}`};const w=placeWindow(slot,r2);let left=null;if(w)left=w.open?(ch?.enteredCycle===w.cycle?w.closesAt+w.period-r2.nam:w.closesAt-r2.nam):null;return{ok:true,left}}
@@ -71,6 +75,7 @@ function playerTier(){const nv=me();const st=Number(nv.tieuCanhGioi);return Numb
 function danger(slot){
   const i=info(slot);if(!i)return{rank:1,label:'Chưa rõ'};
   let abyss=false;try{abyss=W.seaPoint?.(slot)?.loai==='vo_nhai_uyen'}catch{}
+  if(!abyss){try{const GAP=coreOf('encounter/danger_level','gapOf'),DL=coreOf('encounter/danger_level','dangerLevel'),e=GAP&&DL&&liveCtx();if(e){const d=GAP(e,e.run,slot);if(Number.isFinite(d)){const L=DL(d),m=Number(L?.max);if(L?.ten)return{rank:m<=-.5?0:m<=.5?1:m<=1.5?2:3,label:T(L.ten),d}}}}catch{}}
   const base=Number(i.capNen??i.canhGioi);if(!Number.isFinite(base)&&!abyss)return{rank:1,label:'Chưa rõ'};
   const d=abyss?Infinity:base-playerTier();
   if(d<=-.5)return{rank:0,label:'An toàn',d};
@@ -86,6 +91,8 @@ function travelBlock(slot,withFog=false){
   try{
     const r=run();if(!slot||slot===r.viTri)return'';
     if(withFog&&!slotRevealed(slot))return'Nơi đó còn phủ mây, chưa đi tới được';
+    try{const m=g.travelBlockReason?.(slot);if(m)return String(m)}catch{}
+    try{const SB=coreOf('world/sea','seaCrossingBlock'),e=SB&&liveCtx();if(e)return SB(e,e.run,e.run.viTri,slot)||''}catch{}
     let sea=null;try{sea=W.seaPoint?.(slot)||W.seaPoint?.(r.viTri)}catch{}
     if(sea)return'';
     let a,b;try{a=W.tho?.(r.viTri);b=W.tho?.(slot)}catch{}
@@ -101,7 +108,9 @@ function travelBlock(slot,withFog=false){
 
 /* ───────── Dị bảo: danh mục đã đối chiếu với game ───────── */
 const GUIDE=new Map([{"id":"ev.di_bao_u_hon_dien","ten":"Cửa U Hồn Điện","relic":"item.yeu_hoang_huyet_kinh","gate":[5,5],"hoiChieu":120,"diaDanh":"azgaar:marker:103","dia":{"ten":"U Hồn Điện","han":"幽魂殿","x":1110.1,"y":625.9,"cn":2.8},"chance":0.07,"baoVe":{"ten":"Hạt Hoàng Thủ Lăng","cg":5},"noi":"di_tich"},{"id":"ev.di_bao_kiem_trach","ten":"Kiếm lành giữa đầm","relic":"item.bat_chiet_kiem","gate":[5,5],"hoiChieu":120,"diaDanh":"hoang:394","dia":{"ten":"Kiếm Trạch","han":"劍澤","x":1435.6,"y":529.1,"cn":2.3},"chance":0.07,"baoVe":{"ten":"Vạn Kiếm Oán Hồn","cg":5},"check":"than_thuc +65","noi":"son_thuy"},{"id":"ev.di_bao_tien_van_dien","ten":"Đá ba mặt","relic":"item.tam_sinh_thach","gate":[4,5],"hoiChieu":120,"diaDanh":"azgaar:marker:102","dia":{"ten":"Tiên Vân Điện","han":"仙雲殿","x":1186.8,"y":645.4,"cn":2.7},"chance":0.03,"check":"dao_tam +75","noi":"di_tich"},{"id":"ev.di_bao_yeu_phong_mo","ten":"Lửa đen Yêu Phong Mộ","relic":"item.cuu_u_hoang_hoa","gate":[5,5],"hoiChieu":120,"diaDanh":"azgaar:marker:34","dia":{"ten":"Yêu Phong Mộ","han":"妖風墓","x":561,"y":257.2,"cn":4.1},"chance":0.07,"baoVe":{"ten":"Hổ Hoàng Tàn Hồn","cg":5},"noi":"di_tich"},{"id":"ev.di_bao_han_giao_linh","ten":"Vảy rồng Giao tộc","relic":"item.thai_co_long_lan","gate":[5,5],"hoiChieu":120,"chance":0.07,"baoVe":{"ten":"Giao Hoàng","cg":5},"tocYeu":"giao","noi":"hoang_da"},{"id":"ev.di_bao_kiem_dai","ten":"Chiến kỳ trên Kiếm Đài","relic":"item.doan_thien_chien_ky","gate":[5,5],"hoiChieu":120,"diaDanh":"azgaar:marker:35","dia":{"ten":"Kiếm Đài","han":"劍台","x":480.7,"y":343.5,"cn":0.1},"chance":0.07,"baoVe":{"ten":"Đoạn Thiên Chiến Hồn","cg":5},"noi":"di_tich"},{"id":"ev.bien_trieu_khu","ten":"Đêm Triều Khư","relic":"item.phong_thien_an","hoiChieu":120,"chance":0.07,"baoVe":{"ten":"Ngũ Tổ Tàn Trận","cg":5}},{"id":"ev.bien_thuyen_rong","ten":"Thuyền đầu rồng","relic":"item.thai_hu_chu","chance":0.03,"check":"than_thuc +100"},{"id":"ev.di_bao_hon_thap","ten":"Kinh không tiếng","relic":"item.luan_hoi_chan_kinh","gate":[4,5],"hoiChieu":120,"diaDanh":"azgaar:marker:39","dia":{"ten":"Hồn Tháp","han":"魂塔","x":1317.2,"y":691.7,"cn":2.4},"chance":0.03,"check":"ngo_tinh +70","noi":"di_tich"},{"id":"ev.di_bao_u_dien","ten":"Đèn trong U Điện","relic":"item.van_kiep_hon_dang","gate":[4,5],"hoiChieu":120,"diaDanh":"azgaar:marker:40","dia":{"ten":"U Điện","han":"幽殿","x":1530.2,"y":494.4,"cn":2.4},"chance":0.07,"baoVe":{"ten":"U Minh Quỷ Mẫu","cg":4},"noi":"di_tich"},{"id":"ev.di_bao_lan_dai","ten":"Nhẫn trên ngón xương","relic":"item.can_khon_gioi","gate":[4,5],"hoiChieu":120,"diaDanh":"azgaar:marker:141","dia":{"ten":"Lan Đài","han":"蘭台","x":344.3,"y":917.5,"cn":4.3},"chance":0.07,"baoVe":{"ten":"Cổ Chiến Khôi Lỗi","cg":5},"noi":"di_tich"},{"id":"ev.di_bao_tan_phong","ten":"Kiếm gãy trên Tàn Phong","relic":"item.toai_thien_kiem","gate":[4,5],"hoiChieu":120,"diaDanh":"hoang:291","dia":{"ten":"Tàn Phong","han":"殘峰","x":1636.8,"y":607.8,"cn":0.4},"chance":0.07,"baoVe":{"ten":"Thái Cổ Lôi Linh","cg":5},"noi":"son_thuy"},{"id":"ev.di_bao_van_dan_trung","ten":"Mộ không đọng tuyết","relic":"item.nghich_menh_dan","gate":[4,5],"hoiChieu":120,"diaDanh":"azgaar:marker:101","dia":{"ten":"Vạn Đan Trủng","han":"萬丹塚","x":1499,"y":339.3,"cn":0.3},"chance":0.07,"baoVe":{"ten":"Hạn Bạt","cg":4},"noi":"di_tich"},{"id":"ev.di_bao_tuyen_phong","ten":"Bình trên Tuyền Phong","relic":"item.cam_lo_tinh_binh","gate":[4,5],"hoiChieu":120,"diaDanh":"hoang:286","dia":{"ten":"Tuyền Phong","han":"泉峰","x":1117.3,"y":657.2,"cn":2.9},"chance":0.03,"check":"dao_tam +68","noi":"son_thuy"},{"id":"ev.di_bao_dan_coc","ten":"Mộ y gia Đan Cốc","relic":"item.than_nong_bach_thao_kinh","gate":[4,5],"hoiChieu":120,"diaDanh":"hoang:204","dia":{"ten":"Đan Cốc","han":"丹谷","x":1422.7,"y":631.7,"cn":1.9},"chance":0.03,"check":"ngo_tinh +45","noi":"son_thuy"},{"id":"ev.di_bao_xich_trung","ten":"Lò lửa Xích Trủng","relic":"item.hon_nguyen_dan_dinh","gate":[4,5],"hoiChieu":120,"diaDanh":"azgaar:marker:94","dia":{"ten":"Xích Trủng","han":"赤塚","x":665.1,"y":202.8,"cn":4.9},"chance":0.07,"baoVe":{"ten":"Âm Hỏa Hồn Vương","cg":5},"noi":"di_tich"},{"id":"ev.di_bao_van_son","ten":"Gấu ngủ Vân Sơn","relic":"item.tu_linh_chau","gate":[4,5],"hoiChieu":120,"diaDanh":"hoang:262","dia":{"ten":"Vân Sơn","han":"雲山","x":205.2,"y":614.5,"cn":2.3},"chance":0.07,"baoVe":{"ten":"Thái Nhạc Hùng","cg":5},"noi":"son_thuy"},{"id":"ev.di_bao_kim_dao_dien","ten":"Nghìn chậu đồng","relic":"item.tu_bao_bon","gate":[4,5],"hoiChieu":120,"diaDanh":"azgaar:marker:36","dia":{"ten":"Kim Đao Điện","han":"金刀殿","x":1573.7,"y":609.3,"cn":1.9},"chance":0.03,"check":"than_thuc +100","noi":"di_tich"},{"id":"ev.di_bao_bang_hon_trung","ten":"Chuông trong mộ băng","relic":"item.do_hon_linh","gate":[4,5],"hoiChieu":120,"diaDanh":"azgaar:marker:90","dia":{"ten":"Băng Hồn Trủng","han":"冰魂塚","x":308,"y":473.2,"cn":2.3},"chance":0.07,"baoVe":{"ten":"Vạn Oán Quỷ","cg":5},"noi":"di_tich"},{"id":"ev.hd_db_linh_quang_khe","ten":"Linh quang dưới khe","gate":[0,2],"noi":"hoang_da"},{"id":"ev.hd_db_bao_quang_day_ho","ten":"Bảo quang đáy hồ","gate":[1,3],"noi":"hoang_da"},{"id":"ev.hd_db_thap_dong_duoi_cat","ten":"Tháp đồng dưới cát","gate":[2,4],"noi":"hoang_da"},{"id":"ev.hd_db_qua_chin_vong_vay","ten":"Linh quả giữa vòng vây","gate":[0,3],"noi":"hoang_da"},{"id":"ev.di_bao_ho_set","ten":"Nhẫn trong hố sét","gate":[4,5],"hoiChieu":30,"check":"ngo_tinh +4","noi":"hoang_da"},{"id":"ev.di_bao_hop_ba_khoa","ten":"Hộp ba khóa","gate":[4,5],"hoiChieu":30,"check":"khi_van +8","noi":"hoang_da"},{"id":"ev.di_bao_keo_dinh","ten":"Kéo đỉnh giữa hồ","gate":[4,5],"hoiChieu":30,"check":"can_cot +4","noi":"hoang_da"}].map(x=>[x.id,x]));
-function encounterLimits(enc,r=run()){const id=enc?.id,lim=enc?.limits||{},h=r?.history?.[id],lan=Number(h?.lan)||0,act=Object.values(r?.nodes||{}).filter(n=>n?.encounter===id).length,out={exhausted:false,cooldownLeft:0};if(N(lim.moi_run)&&lan+act>=+lim.moi_run)out.exhausted=true;if(N(lim.hoi_chieu_nam)&&h&&N(h.namCuoi)){const left=+h.namCuoi+ +lim.hoi_chieu_nam-(+r.nam||0);if(left>0)out.cooldownLeft=left}return out}
+/* game 0.3.6d đổi tên moi_run → per_life, hoi_chieu_nam → cooldown_years (đọc được cả hai) */
+function limitsOf(l){return{moi:l?.per_life??l?.moi_run,cd:l?.cooldown_years??l?.hoi_chieu_nam}}
+function encounterLimits(enc,r=run()){const id=enc?.id,lq=limitsOf(enc?.limits),lim={moi_run:lq.moi,hoi_chieu_nam:lq.cd},h=r?.history?.[id],lan=Number(h?.lan)||0,act=Object.values(r?.nodes||{}).filter(n=>n?.encounter===id).length,out={exhausted:false,cooldownLeft:0};if(N(lim.moi_run)&&lan+act>=+lim.moi_run)out.exhausted=true;if(N(lim.hoi_chieu_nam)&&h&&N(h.namCuoi)){const left=+h.namCuoi+ +lim.hoi_chieu_nam-(+r.nam||0);if(left>0)out.cooldownLeft=left}return out}
 
 /* ───────── Phái / lối tu: đọc thẳng bảng `schools` của game (không gán cứng) ─────────
    Nhận diện phái của người chơi theo đúng code game (playerSchools): chỉ tính ô của mảnh ĐÃ THÔNG, phái nào chiếm nhiều ô nhất,
@@ -1901,28 +1910,44 @@ function makeRow({key,slot,title,kind,icon,enc,tags=[],extraLeft=null,noGate=fal
   const slack=Number.isFinite(left)?left:null;
   const block=rc.block||'';
   const ok=open.ok&&N(travel)&&(expLeft===null||expLeft>=0);
-  return{key,slot,title,kind,icon,place:slotLabel(slot),country:countryOf(i),travel,miles,est,slack,ok,block,why:(open.ok?(expLeft!==null&&expLeft<0?'Tới nơi thì đã hết hạn':''):open.reason),danger:danger(slot),tags,terrain:A(i?.diaHinh)}
+  let road=null;try{if(slot!==run().viTri)road=g.roadDanger?.(slot)||null}catch{}
+  return{road,key,slot,title,kind,icon,place:slotLabel(slot),country:countryOf(i),travel,miles,est,slack,ok,block,why:(open.ok?(expLeft!==null&&expLeft<0?'Tới nơi thì đã hết hạn':''):open.reason),danger:danger(slot),tags,terrain:A(i?.diaHinh)}
 }
 
+/* Những gì bản đồ game ghi ở một nơi: bí mật, chuỗi việc, thế sự đang diễn */
+function nodeInfo(key){try{const D=coreOf('world/places','describeNode'),e=D&&liveCtx();return e?D(e,e.run,key)||null:null}catch{return null}}
+/* Ảnh hưởng của một thế sự, đọc từ định nghĩa của game */
+const PRICE_VN={pill:'đan dược',tool:'khí cụ',herb:'dược liệu',ore:'khoáng liệu'};
+function worldBits(def){
+  const out=[],p=Object.entries(def?.price_effect||{}).filter(([k,v])=>PRICE_VN[k]&&N(v)&&+v!==1).map(([k,v])=>`${PRICE_VN[k]} ${+v>1?'đắt hơn':'rẻ hơn'} ${Math.round(Math.abs(v-1)*100)}%`);
+  if(p.length)out.push('Giá '+p.join(', '));
+  if(def?.blocks_retreat)out.push('Không bế quan được ở đây');
+  return out;
+}
+const worldEvents=def=>uniq(A(def?.encounter).map(id=>{const h=C.encounters.get(id);return h&&!h.an&&!h.mat_bi?T(h.ten||''):''}).filter(Boolean)).slice(0,3);
 function eventRows(){
   const r=run(),out=[],seenSlot=new Set();
   for(const [k,node] of Object.entries(r.nodes||{})){
     if(!node||typeof node!=='object'||node.viec)continue;
     const slot=node.slot||k;if(!hasSlot(slot))continue;
     const enc=node.encounter?C.encounters.get(node.encounter):null,i=info(slot),pk=placeKind(i);
-    if(!enc&&!pk)continue;
+    const d=nodeInfo(k);
+    if(!enc&&!pk&&!d?.matBi)continue;
     if(node.npc&&!enc)continue;
     seenSlot.add(slot);
     const tags=[],kindKey=enc?(GUIDE.has(enc.id)?'di_bao':enc.kind):(pk==='Bí cảnh'?'bi_canh':pk==='Di tích'?'di_tich':pk==='Khoáng mạch'?'khoang_mach':'sao_huyet');
-    const kindName=GUIDE.has(enc?.id)?'Dị bảo':(enc?KIND_NAME[enc.kind]||'Sự kiện':pk);
+    const kindName=GUIDE.has(enc?.id)?'Dị bảo':(enc?KIND_NAME[enc.kind]||'Sự kiện':pk||'Nơi có bí mật');
     if(enc?.an)tags.push('Mật bí');
-    for(const t of A(enc?.tags?.tinh_chat).slice(0,2))tags.push({co_duyen:'Cơ duyên',ky_van:'Kỳ vận',nguy_hiem:'Nguy hiểm',nhan_qua:'Nhân quả'}[t]||null);
+    for(const t of A(enc?.tags?.tinh_chat).slice(0,2))tags.push({co_duyen:'Cơ duyên',ky_van:'Kỳ vận',nguy_hiem:'Việc hiểm',nhan_qua:'Nhân quả'}[t]||null);
     if(node.coDinh)tags.push('Cố định');
+    if(d?.chuoi)tags.push('Chuỗi việc');
+    if(d?.matBi)tags.push('Có giấu bí mật');
+    for(const t of A(d?.theCuc))tags.push(T(String(t)));
     const npcRec=node.npc?run().npc?.[node.npc]:null,npcName=npcRec?.ten?String(npcRec.ten).replace(/[\uE000-\uE0FF]/g,''):'';
     const title=T(npcName&&enc?.ten?`${npcName} — ${enc.ten}`:(enc?.ten||slotLabel(slot)));
     // Bí cảnh đã có tab «Bí cảnh & Dị bảo» — không liệt kê lại trên Bản đồ
     if(kindKey==='bi_canh'||kindName==='Bí cảnh'||pk==='Bí cảnh')continue;
-    out.push(makeRow({key:`ev|${slot}|${enc?.id||''}`,slot,title,kind:kindName,icon:KIND_ICON[kindKey]||'事',enc:enc?{__han:node.hetHanNam}:null,tags:tags.filter(Boolean),noGate:Boolean(enc)}));
+    out.push(makeRow({key:`ev|${slot}|${enc?.id||''}`,slot,title,kind:kindName,icon:KIND_ICON[kindKey]||'事',enc:enc?{__han:node.hetHanNam}:null,tags:uniq(tags.filter(Boolean)),noGate:Boolean(enc)}));
   }
   // Thế sự: bỏ đại hội đấu giá / tông môn tuyển đồ / tông môn đại bỉ (id từ content/world/the_cuc.yaml)
   const SKIP_WORLD=new Set(['world.dai_bi_tong_mon','world.tong_mon_tuyen_do','world.dai_hoi_dau_gia']);
@@ -1933,7 +1958,9 @@ function eventRows(){
     const ten=T(def?.ten||'');
     // Phòng id đổi tên: lọc thêm theo tên hiển thị
     if(/đại hội đấu giá|tông môn tuyển đồ|tông môn đại bỉ/i.test(ten))continue;
-    out.push(makeRow({key:`tg|${e.id}|${e.slot}`,slot:e.slot,title:ten||'Thế sự',kind:'Thế sự',icon:'訊',enc:{__han:e.denNam},tags:['Tin đã biết',{co_duyen:'Cơ duyên',hiem_hoa:'Hiểm họa',le_hoi:'Lễ hội',tong_mon:'Tông môn'}[def?.nhom]||null].filter(Boolean),noGate:true}));
+    const ev=worldEvents(def);
+    const row=makeRow({key:`tg|${e.id}|${e.slot}`,slot:e.slot,title:ten||'Thế sự',kind:'Thế sự',icon:'訊',enc:{__han:e.denNam},tags:['Tin đã biết',{co_duyen:'Cơ duyên',hiem_hoa:'Hiểm họa',le_hoi:'Lễ hội',tong_mon:'Tông môn'}[def?.nhom]||null].filter(Boolean),noGate:true});
+    row.info=[...worldBits(def),ev.length?'Việc có thể gặp: '+ev.join(', '):''].filter(Boolean);out.push(row);
   }
   return out;
 }
@@ -1943,6 +1970,7 @@ let _bcList=null;
 function biCanhEnc(slot){
   try{
     if(!placeDef(slot)?.khai_mo)return null;
+    const F=coreOf('world/places','secretRealmType'),e=F&&liveCtx();if(e)return F(e,e.run,slot)||null;
     if(!_bcList)_bcList=[...C.encounters.values()].filter(h=>h&&h.kind==='bi_canh'&&h.tien_ich&&h.dia_diem&&A(h.tags?.noi).includes('bi_canh')&&!h.an&&!h.mat_bi&&(h.weight??1)>0).sort((a,b)=>a.id<b.id?-1:1);
     const i=info(slot),ok=h=>{const o=h.tags||{};return!((o.cap_nen&&(i.capNen<o.cap_nen[0]||i.capNen>o.cap_nen[1]))||(o.dia_hinh&&!o.dia_hinh.some(x=>A(i.diaHinh).includes(x)))||(o.the_luc&&!o.the_luc.some(x=>A(i.theLuc).includes(x)))||(o.quoc_gia&&!(i.quocGia&&o.quoc_gia.includes(i.quocGia)))||(o.toc_yeu&&!(i.tocYeu&&o.toc_yeu.includes(i.tocYeu)))||(o.phe&&!o.phe.includes(i.phe??'chinh')))};
     const l=_bcList.filter(ok),tot=l.reduce((a,h)=>a+(h.weight??1),0);let r=seedNext(`${run().seed}|bi_canh_loai|${slot}`)*tot;
@@ -1998,7 +2026,7 @@ function estRatios(){
   return estCache;
 }
 function reach(slot){
-  const block=travelBlock(slot);
+  const block=travelBlock(slot,true);
   const t=travelTo(slot),m=milesTo(slot);
   if(N(t)&&(t>0||slot===run().viTri))return{travel:t,miles:m,est:false,block};
   let d=NaN;try{d=W.distance(run().viTri,slot)}catch{}
@@ -2029,25 +2057,60 @@ function treasureHow(id){
     rows.push(`<div style="margin-top:3px">▸ ${line}${bits.length?`<br><span class="sub">${bits.map(E).join('<br>')}</span>`:''}</div>`);
   }
   const intro=T(String(enc.text||'')).slice(0,200);
-  return`<div class="sub" style="grid-column:1/4;border-top:1px dashed rgba(43,43,43,.2);padding-top:5px">${intro?`<i>${E(intro)}${enc.text.length>200?'…':''}</i>`:''}${rows.join('')}</div>`;
+  return fillVars(`<div class="sub" style="grid-column:1/4;border-top:1px dashed rgba(43,43,43,.2);padding-top:5px">${intro?`<i>${E(intro)}${enc.text.length>200?'…':''}</i>`:''}${rows.join('')}</div>`,enc);
+}
+/* Lời sự kiện có chỗ trống ({dia_danh}, {a}…) mà game chỉ điền khi sự kiện diễn ra: thay bằng từ chỉ loại */
+function fillVars(html,enc){
+  const who={ten:'người đó',the_luc_nguoi:'một tu sĩ',npc:'người đó',enemy:'kẻ địch',item:'một vật'};
+  return html.replace(/\{([a-z0-9_]+)(\.[a-z0-9_]+)?\}\s*/g,(m,k,prop)=>{
+    if(prop)return prop==='.the_luc'?'một thế lực'+(/\s$/.test(m)?' ':''):'';
+    const t=k==='dia_danh'?'nơi đó':who[enc?.vars?.[k]?.from]||'…';
+    return t+(/\s$/.test(m)?' ':'');
+  });
 }
 
 let relicSlotIdx=null;
 const relicSlot=id=>{if(!relicSlotIdx){relicSlotIdx=new Map();for(const s of A(W.slots)){const d=info(s.id)?.diaDanh?.id;if(d)relicSlotIdx.set(d,s.id)}}return relicSlotIdx.get(id)||null};
+/* Bảng dị bảo dựng sẵn chỉ còn là dự phòng: tên, cảnh giới, hồi chiêu, tỉ lệ, kẻ canh giữ, phép thử đọc lại từ sự kiện của game; sự kiện mới tự được thêm */
+let _guideN=0;
+function guideSync(){
+  if(_guideN===C.encounters.size)return;_guideN=C.encounters.size;
+  const isRel=id=>A(C.items.get(id)?.tag).includes('di_bao');
+  for(const [id,h] of C.encounters){
+    try{
+      const txt=JSON.stringify(h.choices||[]),rel=uniq([...txt.matchAll(/"add_item":"(item\.[a-z0-9_]+)"/g)].map(m=>m[1]).filter(isRel));
+      if(!rel.length&&!GUIDE.has(id))continue;
+      const g0=GUIDE.get(id),g={...(g0||{id})};
+      g.ten=h.ten||g.ten;g.relics=rel;if(rel.length&&!rel.includes(g.relic))g.relic=rel[0];
+      if(h.tags?.canh_gioi)g.gate=h.tags.canh_gioi;
+      const cd=limitsOf(h.limits).cd;if(cd!=null)g.hoiChieu=cd;
+      const ch=A(h.choices).find(c=>c.check)?.check;if(ch)g.check=`${ch.chi_so} ${ch.do_kho}`;
+      if(rel.length){
+        const c=/"(?:relic_chance|ngau_nhien)":([\d.]+)/.exec(txt);if(c)g.chance=+c[1];
+        const boss=C.enemies.get((/"combat":"(enemy\.[a-z0-9_]+)"/.exec(txt)||[])[1]);if(boss)g.baoVe={ten:T(boss.ten),cg:boss.canh_gioi};
+      }
+      const dd=A(h.requires?.dia_danh)[0];if(dd)g.diaDanh=dd;
+      if(!g.noi)g.noi=A(h.tags?.noi)[0];
+      GUIDE.set(id,g);
+    }catch{}
+  }
+}
+const siteSlot=dd=>dd?A(W.slots).find(s=>s.dia_danh===dd)?.id||null:null;
 function treasureRows(){
+  guideSync();
   const r=run(),active=[],waiting=[];
   const act=new Map();
   for(const [k,node] of Object.entries(r.nodes||{}))if(node?.encounter&&GUIDE.has(node.encounter)&&!node.viec)act.set(node.encounter,{node,slot:node.slot||k});
   for(const [id,gd] of GUIDE){
     const enc=C.encounters.get(id),relic=gd.relic?C.items.get(gd.relic):null,a=act.get(id);
-    const base={id,title:T(gd.ten||enc?.ten||id),relic:relic?T(relic.ten):null,boss:gd.baoVe?`${gd.baoVe.ten} (${cgTen(gd.baoVe.cg)})`:null,gate:gd.gate,check:gd.check||null,cooldown:enc?.limits?.hoi_chieu_nam??gd.hoiChieu??null,chance:gd.chance,terrain:gd.noi,placeName:gd.dia?.ten||null};
+    const base={id,title:T(gd.ten||enc?.ten||id),relic:relic?T(relic.ten):null,boss:gd.baoVe?`${gd.baoVe.ten} (${cgTen(gd.baoVe.cg)})`:null,gate:gd.gate,check:gd.check||null,cooldown:limitsOf(enc?.limits).cd??gd.hoiChieu??null,chance:gd.chance,terrain:gd.noi,placeName:gd.dia?.ten||(siteSlot(gd.diaDanh)?slotLabel(siteSlot(gd.diaDanh)):null)};
     if(a&&hasSlot(a.slot)){
       const row=makeRow({key:`db|${a.slot}|${id}`,slot:a.slot,title:base.title,kind:'Dị bảo',icon:KIND_ICON.di_bao,enc:{__han:a.node.hetHanNam},noGate:true});
       Object.assign(row,base,{group:'active'});row.locked=gateLock(gd.gate);active.push(row);continue;
     }
     const done=(()=>{const f=enc?.requires?.not_flag;return typeof f==='string'&&f.startsWith('di_bao_xong_')&&Boolean(r.flags?.[f])})();
     const lim=enc?encounterLimits(enc):{};
-    const slot=gd.dia?slotNear(gd.dia.x,gd.dia.y)||relicSlot(gd.diaDanh):null;
+    const slot=siteSlot(gd.diaDanh)||(gd.dia?slotNear(gd.dia.x,gd.dia.y)||relicSlot(gd.diaDanh):null);
     const cd0=0;
     const cd=lim.cooldownLeft>0?lim.cooldownLeft:0;
     waiting.push({...base,group:'wait',done,exhausted:Boolean(lim.exhausted),cd,slot,...(()=>{const q=slot?reach(slot):{travel:NaN,miles:NaN,est:false};return{travel:q.travel,miles:q.miles,est:q.est}})(),
@@ -2070,23 +2133,30 @@ function relicBosses(){
   return _bossRelic;
 }
 function relicCatalog(){
-  const bySrc=new Map();for(const [id,gd] of GUIDE)if(gd.relic)bySrc.set(gd.relic,{id,gd});
+  guideSync();
+  const bySrc=new Map();for(const [id,gd] of GUIDE)for(const x of uniq([gd.relic,...A(gd.relics)].filter(Boolean)))if(!bySrc.has(x))bySrc.set(x,{id,gd});
+  const byBoss=new Map();for(const e of C.enemies.values())for(const m of JSON.stringify(e.roi||[]).matchAll(/"add_item":"(item\.[a-z0-9_]+)"/g))byBoss.set(m[1],uniq([...(byBoss.get(m[1])||[]),`${T(e.ten)} (${cgTen(e.canh_gioi)})`]));
   const rows=[];
   for(const it of C.items.values()){
     if(!A(it.tag).includes('di_bao'))continue;
     const src=bySrc.get(it.id),enc=src?C.encounters.get(src.id):null;
     let where='';
     if(src){const gd=src.gd;where=gd.dia?.ten?`Sự kiện «${T(gd.ten||enc?.ten||src.id)}» cố định tại ${gd.dia.ten}`:`Sự kiện «${T(gd.ten||enc?.ten||src.id)}» ngẫu nhiên${gd.noi?' ('+(TERRAIN_VN[gd.noi]||gd.noi)+')':''}`}
+    if(!where&&byBoss.has(it.id))where='Đánh thắng '+byBoss.get(it.id).join(', ')+' thì nhận được';
     rows.push({id:it.id,ten:T(it.ten),loai:it.loai,he:A(it.he),mota:T(it.mo_ta||''),goiy:T(it.goi_y||''),owned:relicOwned(it.id),where,fixed:Boolean(src?.gd?.dia?.ten),encId:src?.id||null});
   }
   rows.sort((a,b)=>(a.owned-b.owned)||(b.fixed-a.fixed)||a.ten.localeCompare(b.ten,'vi'));
   return rows;
 }
+function abyssTag(){
+  const B=window.tuTien?.core?.['balance/tower']||{},from=B.TOWER_RELIC_FROM_FLOOR??40,p=B.TOWER_RELIC_CHANCE??0.015,max=B.TOWER_RELIC_MAX;
+  return`<span class="tag">Vô Nhai Uyên: từ thủ quan tầng ${from}, ${F(Math.round(p*1000)/10)}%${max?` (càng sâu càng cao, tối đa ${F(Math.round(max*1000)/10)}%)`:''}</span>`;
+}
 const relicCard=r=>{
   const bs=relicBosses();
   const tags=[r.where?`<span class="tag ${r.fixed?'g':'o'}">${E(r.where)}</span>`:'<span class="tag o">Không có sự kiện riêng — chỉ rơi ngẫu nhiên</span>',
     bs.length?`<span class="tag">Có thể rơi từ ${bs.length} thủ lĩnh ${E(cgTen(bs[0].cg))} (${(bs[0].rate*100).toFixed(0)}%/trận)</span>`:'',
-    '<span class="tag">Vô Nhai Uyên: từ thủ quan tầng 40, mỗi thủ quan 1,5%</span>'].join('');
+    abyssTag()].join('');
   return`<article class="card ${r.owned?'late':''}"><div class="ico nd">${itemIco?itemIco(r.id,34):sealIco('寶',34)}</div><div><b>${E(r.ten)}</b><small>${r.owned?'Đã ghi vào Bảo lục / đã lấy':'Chưa có'}</small><div class="sub" style="margin-top:3px">${E(r.goiy||r.mota)}</div><div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px">${tags}</div></div></article>`;
 };
 
@@ -2334,6 +2404,7 @@ const CSS=`
 #${ID} header .seal .an.nf,#${ID}-fab .an.nf{background:none;color:#f0e9d6}#${ID} .mchk{display:none}#${ID} .seal.nf::after{display:none}#${ID} .seal.nf::before{content:attr(data-g)}#${ID} .an.nf{-webkit-mask:none;mask:none;background:none;text-align:center;line-height:var(--s,22px);font-weight:700;font-size:calc(var(--s,22px)*.8)}#${ID} .an.nf::before{content:attr(data-g)}
 #${ID} .gi .vat-anh{display:block;margin:0;width:100%;height:100%;filter:none;transform:none}#${ID} .gi .vat-anh-ghep>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#${ID} .gi .vat-anh-ghep>img.vat-anh-goc{inset:auto 0 0 auto;width:52%;height:52%}#${ID} .gi .vat-anh-ghep>.vat-chieu>img{position:static;width:100%;height:100%}#${ID} .gi:has(.vat-anh-ghep){overflow:visible;background:none;border:0}#${ID} .gi{display:inline-grid;place-items:center;flex:none;width:var(--s,34px);height:var(--s,34px);border-radius:8px;overflow:hidden;background:rgba(0,0,0,.22);border:1px solid rgba(160,130,60,.35);font-size:calc(var(--s,34px)*.5);color:var(--gold)}#${ID} .gi img{width:100%;height:100%;object-fit:contain;display:block}#${ID} .gi.fb{border-color:var(--gold2)}#${ID} .card{content-visibility:auto;contain-intrinsic-size:auto 66px}#${ID} .ico{grid-row:1/3;width:34px;height:34px;border-radius:8px;border:1px solid var(--gold2);color:var(--gold);display:grid;place-items:center;font-size:18px;background:rgba(0,0,0,.25)}
 #${ID} .card b{font-size:14.5px;color:#fff;line-height:1.3}
+#${ID} .card small{display:block}
 #${ID} .card small,#${ID} .sub{color:var(--mute);font-size:12px;line-height:1.4}
 #${ID} .side{text-align:right;font-size:13px;color:var(--cyan);white-space:nowrap}
 #${ID} .side small{display:block}
@@ -2588,7 +2659,7 @@ function tabSig(tab){
   return yr+'|'+bc.map(r=>r.slot+(r.ok?1:0)+(r.openNow?1:0)+q(r.travel)+q(r.opensIn)+q(r.closesIn)).join(';')+'|'+tr.active.map(r=>r.key+q(r.travel)+(r.ok?1:0)).join(';')+'|'+tr.waiting.map(r=>r.id+q(r.cd)).join(';');
 }
 
-const cardHtml=(r,opts={})=>`<article class="card ${r.ok?'':'late'} d${r.danger?.rank>=2?r.danger.rank:0}" data-slot="${E(r.slot)}" data-title="${E(r.title)}"><div class="ico nd">${sealIco(r.icon||'?',34)}</div><div><b>${E(r.title)}</b><small>${E(r.kind)} · ${E(r.place)}${r.country?' · '+E(r.country):''}</small></div><div class="side">${fmtTime(r.travel)}<small>${fmtMiles(r.miles)}</small></div><div class="tags">${r.ok?'<span class="tag g">Tới kịp</span>':`<span class="tag r">${E(r.why||'Không tới kịp')}</span>`}${r.slack!==null&&r.ok?`<span class="tag o">Còn ${fmtTime(Math.max(0,r.slack))} khi tới nơi</span>`:''}${r.danger?.rank>=1?`<span class="tag ${r.danger.rank>=2?'r':''}">${r.danger.label}</span>`:''}${r.block?`<span class="tag o">⚠ ${E(r.block)}</span>`:''}${A(r.tags).map(t=>`<span class="tag">${E(t)}</span>`).join('')}${opts.extra||''}</div>${opts.after||''}<div class="acts"><button class="btn" data-act="view">Xem bản đồ</button><button class="btn pri" data-act="go">Đường đi an toàn</button></div></article>`;
+const cardHtml=(r,opts={})=>`<article class="card ${r.ok?'':'late'} d${r.danger?.rank>=2?r.danger.rank:0}" data-slot="${E(r.slot)}" data-title="${E(r.title)}"><div class="ico nd">${sealIco(r.icon||'?',34)}</div><div><b>${E(r.title)}</b><small>${E(r.kind)} · ${E(r.place)}${r.country?' · '+E(r.country):''}</small></div><div class="side">${fmtTime(r.travel)}<small>${fmtMiles(r.miles)}</small></div><div class="tags">${r.ok?'<span class="tag g">Tới kịp</span>':`<span class="tag r">${E(r.why||'Không tới kịp')}</span>`}${r.slack!==null&&r.ok?`<span class="tag o">Còn ${fmtTime(Math.max(0,r.slack))} khi tới nơi</span>`:''}${r.danger?.rank>=1?`<span class="tag ${r.danger.rank>=2?'r':''}">${r.danger.label}</span>`:''}${r.block?`<span class="tag o">⚠ ${E(r.block)}</span>`:''}${r.road?.text?`<span class="tag ${r.road.strongerRealm?'r':'o'}">${E(T(r.road.text))}</span>`:''}${A(r.tags).map(t=>`<span class="tag">${E(t)}</span>`).join('')}${opts.extra||''}</div>${A(r.info).length?`<div class="sub" style="grid-column:1/-1">${r.info.map(E).join(' · ')}</div>`:''}${opts.after||''}<div class="acts"><button class="btn" data-act="view">Xem bản đồ</button><button class="btn pri" data-act="go">Đường đi an toàn</button></div></article>`;
 
 body.addEventListener('click',e=>{
   const tg=e.target.closest('[data-npctoggle]');
@@ -2665,9 +2736,10 @@ const mapUi={q:'',sort:'urgent',kind:'all',onlyOk:true};
 VIEWS.quest=()=>{
   const all=eventRows(),kinds=[...new Set(all.map(r=>r.kind))].sort((a,b)=>a.localeCompare(b,'vi'));
   const q=norm(mapUi.q);
-  let rows=all.filter(r=>(mapUi.kind==='all'||r.kind===mapUi.kind)&&(!mapUi.onlyOk||r.ok)&&(!q||norm([r.title,r.place,r.kind,r.country,A(r.tags).join(' ')].join(' ')).includes(q)));
+  let rows=all.filter(r=>(mapUi.kind==='all'||r.kind===mapUi.kind)&&(!mapUi.onlyOk||r.ok)&&(!q||norm([r.title,r.place,r.kind,r.country,A(r.tags).join(' '),A(r.info).join(' ')].join(' ')).includes(q)));
   rows.sort(SORTS[mapUi.sort].fn);
-  body.innerHTML=`<div class="bar"><input type="search" id="m-q" placeholder="Tìm sự kiện, địa danh…" value="${E(mapUi.q)}" class="grow"><select id="m-sort">${Object.entries(SORTS).map(([k,v])=>`<option value="${k}" ${k===mapUi.sort?'selected':''}>${v.name}</option>`).join('')}</select></div>
+  const stuck=run().realmTrip?'Ngươi đang ở trong bí cảnh, phải đi ra bằng cửa ra trước đã.':run().active?'Đang dở một sự kiện nên chưa đi được.':'';
+  body.innerHTML=`${stuck?`<div class="sum" role="status">⚠ ${E(stuck)}</div>`:''}<div class="bar"><input type="search" id="m-q" placeholder="Tìm sự kiện, địa danh…" value="${E(mapUi.q)}" class="grow"><select id="m-sort">${Object.entries(SORTS).map(([k,v])=>`<option value="${k}" ${k===mapUi.sort?'selected':''}>${v.name}</option>`).join('')}</select></div>
   <div class="chips">${['all',...kinds].map(k=>`<button class="chip ${mapUi.kind===k?'on':''}" data-kind="${E(k)}">${k==='all'?'Tất cả':E(k)}</button>`).join('')}<button class="chip ${mapUi.onlyOk?'on':''}" id="m-ok">Chỉ nơi tới kịp</button></div>
   <div class="sum">Trên bản đồ: ${rows.length}/${all.length} mục · ${E(SORTS[mapUi.sort].name.toLowerCase())}</div>
   ${rows.map(r=>cardHtml(r)).join('')||'<div class="empty">Không có mục phù hợp.<br>Thử bỏ bớt bộ lọc.</div>'}`;
@@ -2770,7 +2842,7 @@ function npcIco(id,sz){
   return gi('face',id,n.gioiTinh==='nu'?'女':'男',sz,n.gioiTinh==='nu'?'nu':'nam',age,n.danhPhan);
 }
 const coreFn=n=>{try{const c=window.tuTien?.core;if(!c)return null;if(typeof c.index?.[n]==='function')return c.index[n];for(const m of Object.values(c))if(m&&typeof m[n]==='function')return m[n]}catch{}return null};
-const KIND_VI={dan_duoc:'Đan dược',phu_luc:'Phù lục',cong_phap:'Công pháp',phap_khi:'Pháp khí',linh_duoc:'Linh dược',nguyen_lieu:'Nguyên liệu',yeu_tai:'Yêu tài',don_phuong:'Bí phương',tru_vat:'Trữ vật',dung_cu:'Dụng cụ',phuong_tien:'Phương tiện',di_hoa:'Dị hỏa',dac_san:'Hàng buôn',tran_van:'Trận văn',trung_thu:'Trứng thú',tran_ban:'Trận bàn'};
+const KIND_VI={dan_duoc:'Đan dược',phu_luc:'Phù lục',cong_phap:'Công pháp',phap_khi:'Pháp khí',linh_duoc:'Linh dược',nguyen_lieu:'Nguyên liệu',yeu_tai:'Yêu tài',don_phuong:'Bí phương',tru_vat:'Trữ vật',dung_cu:'Dụng cụ',phuong_tien:'Phương tiện',di_hoa:'Dị hỏa',dac_san:'Hàng buôn',tran_van:'Trận văn',trung_thu:'Trứng thú',tran_ban:'Trận bàn',lenh_bai:'Lệnh bài',puppet_part:'Bộ phận khôi lỗi',khac:'Khác'};
 const KIND_FILT=['yeu_tai','linh_duoc','nguyen_lieu','trung_thu','don_phuong','dan_duoc','cong_phap','phap_khi','phu_luc','tran_ban','tran_van','di_hoa','dac_san','dung_cu','phuong_tien','tru_vat'];
 const PHAM_V=['Phàm','Hoàng','Huyền','Địa','Thiên','Tiên','Thần'];
 const gradeTxt=(a,b)=>{const x=PHAM_V[Math.max(1,a)-1]||'?',y=PHAM_V[Math.max(1,b)-1]||'?';return a===b?x+' phẩm':x+'–'+y+' phẩm'};
@@ -2851,6 +2923,7 @@ function mapBase(){
   return MapDB;
 }
 /* Yêu thú ở từng ô hoang dã — gọi đúng hàm huntTargets của game với vị trí giả lập tại ô đó */
+const huntMax=()=>Number(window.tuTien?.core?.['balance/encounter']?.HUNTS_PER_SLOT)||3;
 function mapHunt(id){
   const D=mapBase(),nv=me(),key=run().seed+'|'+nv.canhGioi+'|'+nv.tieuCanhGioi;
   if(D.huntKey!==key){D.hunt=new Map();D.huntKey=key}
@@ -2864,13 +2937,31 @@ function mapHunt(id){
       const tg=A(HT(e2)).map(x=>{const en=C.enemies.get(x.id);let dl=[];try{dl=HD?A(HD(e2,x.id)).map(d=>({id:d.id,ten:T(d.ten),p:Number(d.chance)||0})):A(x.drops).map(t=>({id:'',ten:T(t),p:0}))}catch{}return{id:x.id,ten:T(x.ten),chance:x.chance,months:x.months,local:!!x.local,cg:Number(en?.canh_gioi??0),tcg:Number(en?.tieu_canh_gioi??0),muc:en?.muc||'',drops:dl}});
       let herbs=[];try{herbs=HB?A(HB(e2,id)).map(h=>({id:h.id,ten:T(h.ten),cg:Number(h.canh_gioi)||0})):[]}catch{}
       let used=0;try{used=HC?Number(HC(e2,id))||0:0}catch{}
-      out={tg,herbs,left:Math.max(0,Math.floor(3-used+1e-9))};
+      const max=huntMax();
+      out={tg,herbs,max,left:Math.max(0,Math.floor(max-used+1e-9))};
     }
   }catch{}
   D.hunt.set(id,out);return out;
 }
 const capIdx=c=>Math.max(0,Math.min(cgTop(),Math.floor((Number(c)||0)+1e-9)));
 const capLabel=c=>{const k=capIdx(c);return cgTen(k)+(Number.isFinite(c)?` (${F(Math.round(c*10)/10)})`:'')};
+/* Những gì bản đồ game ghi thêm ở một nơi (chỉ nơi nhân vật đã biết) */
+function placeTags(it,here){
+  const out=[],add=(t,c='')=>out.push(`<span class="tag ${c}">${E(t)}</span>`),d=nodeInfo(it.id);
+  if(d){
+    if(d.noiChon===false&&d.ten)add('Đang có: '+T(String(d.ten)),'o');
+    if(d.ben)add('Bến thuyền vượt biển');
+    if(d.khoa)add('Lối vào đang bị chặn','o');
+    if(d.matBi)add('Có giấu bí mật','g');
+    if(d.chuoi)add('Chuỗi việc');
+    const rl=d.realm,y=Number(rl?.years);
+    if(rl&&y>0)add(rl.open?`Đang mở, còn ${fmtTime(y)}`:`Mở lại sau ${fmtTime(y)}`,rl.open?'g':'');
+    else if(rl?.open)add('Đang mở','g');
+    for(const t of A(d.theCuc))add(T(String(t)),'o');
+  }
+  if(!here){try{const rd=g.roadDanger?.(it.id);if(rd?.text)add(T(rd.text),rd.strongerRealm?'r':'o')}catch{}}
+  return out;
+}
 function placeCard(it,extra=''){
   const rc=reach(it.id),dg=danger(it.id),here=run().viTri===it.id;
   const tags=[];
@@ -2880,6 +2971,7 @@ function placeCard(it,extra=''){
   if(rc.block)tags.push(`<span class="tag o">⚠ ${E(rc.block)}</span>`);
   const tz=it.toc?T(C.tocYeu?.get?.('toc.'+it.toc)?.ten||''):'';
   if(tz&&it.loai==='sao_huyet')tags.push(`<span class="tag">Tộc ${E(tz)}</span>`);
+  tags.push(...placeTags(it,here));
   return`<article class="card d${dg.rank>=2?dg.rank:0}" data-slot="${E(it.id)}" data-title="${E(it.ten)}"><div class="ico nd">${placeIco(it.id,it.loai,34)}</div><div><b>${E(it.ten)}</b><small style="display:block">${E(MAP_LOAI[it.loai])}${it.qgTen?' · '+E(it.qgTen):''} · cấp nền ${E(capLabel(it.cap))}</small></div><div class="side">${here?'—':fmtTime(rc.travel)}<small>${here?'':fmtMiles(rc.miles)}</small></div><div class="tags">${tags.join('')}</div>${extra}<div class="acts"><button class="btn" data-act="view">Xem bản đồ</button><button class="btn pri" data-act="go">Đường đi an toàn</button></div></article>`;
 }
 function farmExtra(it,qn){
@@ -2894,7 +2986,8 @@ function farmExtra(it,qn){
   }
   const rows=tg.map(x=>`<div style="margin:3px 0;display:flex;gap:8px;align-items:flex-start">${enemyIco(x.id,30)}<div style="min-width:0">${rankSeal(x.muc)}<b>${E(x.ten)}</b> <span class="sub">— ${E(cgTen(x.cg))}${x.muc==='boss'?' · thủ lĩnh':''} · gặp ${Math.round(x.chance*100)}%${x.local?' · tộc bản địa':''}</span>${x.drops.length?`<div class="sub" style="padding-left:10px">Rơi: ${E(x.drops.slice(0,6).map(d=>d.ten+(d.p?' '+pc(d.p):'')).join(', '))}</div>`:''}</div></div>`).join('');
   const hb=h.herbs.length?`<div style="margin:4px 0"><b>Thảo dược có thể hái</b> <span class="sub">— ${E(h.herbs.map(x=>x.ten).join(', '))}</span></div>`:'';
-  return`<div class="sub" style="grid-column:1/-1;margin:4px 0 2px;line-height:1.5">Lượt săn còn: <b>${h.left}/3</b> · ${tg.length} loài yêu (${E(cgTen(lo))}${hi!==lo?' – '+E(cgTen(hi)):''}) · linh khí ${E(F(Math.round(spiritAt(it.id)*10)/10))}${hit}<details style="margin-top:4px"${qn&&hit?' open':''}><summary style="cursor:pointer;color:var(--cyan)">Xem yêu thú, vật rơi, thảo dược</summary>${rows}${hb}</details></div>`;
+  const head=tg.length?`Lượt săn còn: <b>${h.left}/${h.max}</b> · ${tg.length} loài yêu (${E(cgTen(lo))}${hi!==lo?' – '+E(cgTen(hi)):''})`:'Không có yêu thú để săn';
+  return`<div class="sub" style="grid-column:1/-1;margin:4px 0 2px;line-height:1.5">${head} · linh khí ${E(F(Math.round(spiritAt(it.id)*10)/10))}${hit}<details style="margin-top:4px"${qn&&hit?' open':''}><summary style="cursor:pointer;color:var(--cyan)">${tg.length?'Xem yêu thú, vật rơi, thảo dược':'Xem thảo dược'}</summary>${rows}${hb}</details></div>`;
 }
 /* Khớp nguyên liệu: tìm trong vật rơi của yêu thú (tỉ lệ gặp × tỉ lệ rơi) và thảo dược hái được */
 function matInfo(h,qn){
@@ -2950,7 +3043,7 @@ VIEWS.map=()=>{
     if(im.length)itemChips=`<div class="sub" style="margin:4px 2px 2px"><b>Vật phẩm trùng tên</b> — bấm để xem nơi còn hàng:</div><div class="hrow" style="flex-wrap:wrap">${im.map(x=>`<button class="chip" data-sellitem="${E(x.id)}" style="color:${phamColor(x.pc)}">${E(x.nm)}</button>`).join('')}</div>`;
   }
   const idxPct=D.list.length?Math.round(100*D.idx.size/D.list.length):100,idxBusy=D.idxDone!==D.plKey;
-  if(isFarm&&(mapSt.left||mapSt.clan))rows=rows.filter(x=>{const h=mapHunt(x.id);return h&&(!mapSt.left||h.left>0)&&(!mapSt.clan||h.tg.some(t=>t.local))});
+  if(isFarm&&(mapSt.left||mapSt.clan))rows=rows.filter(x=>{const h=mapHunt(x.id);return h&&(!mapSt.left||(h.left>0&&h.tg.length>0))&&(!mapSt.clan||h.tg.some(t=>t.local))});
   if(needIdx)rows=rows.filter(x=>{const ix=D.idx.get(x.id);if(!ix)return false;return(mapSt.kind==='all'||ix.kinds.has(mapSt.kind))&&(!q||ix.hay.includes(q))});
   const dist=x=>Math.hypot(x.x-cur.x,x.y-cur.y);
   const SORT={near:['Gần nhất',(a,b)=>dist(a)-dist(b)],capup:['Cấp nền thấp → cao',(a,b)=>(a.cap-b.cap)||dist(a)-dist(b)],capdn:['Cấp nền cao → thấp',(a,b)=>(b.cap-a.cap)||dist(a)-dist(b)],name:['Tên A → Z',(a,b)=>a.ten.localeCompare(b.ten,'vi')]};
@@ -3011,11 +3104,18 @@ VIEWS.map=()=>{
 };
 
 /* ───────── Tab: Bí cảnh & Dị bảo ───────── */
+function realmNote(slot){
+  let h='';const d=nodeInfo(slot);
+  if(d?.khoa)h+='<span class="tag o">Lối vào đang bị chặn</span>';
+  for(const t of A(d?.theCuc))h+=`<span class="tag o">${E(T(String(t)))}</span>`;
+  try{const rd=slot!==run().viTri&&g.roadDanger?.(slot);if(rd?.text)h+=`<span class="tag ${rd.strongerRealm?'r':'o'}">${E(T(rd.text))}</span>`}catch{}
+  return h;
+}
 const realmCard=r=>{
   const big=r.openNow?(r.closesIn!==null?`Đóng sau ${fmtTime(r.closesIn)}`:'Đang mở'):`Mở sau ${fmtTime(r.opensIn)}`;
   const gateTag=(r.bcType?`<span class="tag">${E(r.bcType)}</span>`:'')+(r.gate?`<span class="tag ${r.locked?'r':'g'}">Vào được: ${E(cgRangeTen(r.gate[0],r.gate[1]))}</span>`:'');
-  const reachTag=gateTag+(r.ok?(r.openNow?'<span class="tag g">Tới kịp khi cửa còn mở</span>':(r.wait>0?`<span class="tag o">Nên khởi hành sau ${fmtTime(r.wait)} để tới đúng lúc mở</span>`:'<span class="tag g">Tới nơi vừa lúc mở cửa</span>')):`<span class="tag r">${E(r.why||'Không tới kịp')}</span>`);
-  return`<article class="card ${r.openNow?'':'late'}" data-slot="${E(r.slot)}" data-title="${E(r.title)}"><div class="ico nd">${sealIco('門',34)}</div><div><b>${E(r.title)}</b><small>${E(r.kind)}${r.country?' · '+E(r.country):''}</small></div><div class="side" style="color:${r.openNow?'var(--jade)':'var(--amber)'}"><b style="color:inherit;font-size:14px">${E(big)}</b><small>${r.openNow?'':'năm '+Math.floor(r.openYear)}</small></div><div class="tags">${reachTag}${r.cgName?`<span class="tag ${r.cgDiff>=2?'r':r.cgDiff>=1?'o':r.cgDiff<=-1?'g':''}">Cấp nền: ${E(r.cgName)}${r.cgDiff!=null?(r.cgDiff>0?' · cao hơn ngươi '+r.cgDiff+' cảnh':r.cgDiff<0?' · thấp hơn ngươi '+(-r.cgDiff)+' cảnh':' · ngang cảnh giới'):''}</span>`:''}${r.danger?`<span class="tag ${r.danger.rank>=2?'r':r.danger.rank>=1?'o':'g'}">${E(r.danger.label||'')}</span>`:''}${r.winSpan!==null?`<span class="tag">Mỗi lần mở ${fmtTime(r.winSpan)}</span>`:''}${r.period?`<span class="tag">Chu kỳ ${fmtTime(r.period)}</span>`:''}${N(r.travel)?`<span class="tag">Đi ${r.est?'khoảng ':''}${fmtTime(r.travel)} · ${r.est?'~':''}${fmtMiles(r.miles)}</span>`:''}${r.danger.rank>=1?`<span class="tag ${r.danger.rank>=2?'r':''}">${r.danger.label}</span>`:''}</div><div class="acts"><button class="btn" data-act="view">Xem bản đồ</button><button class="btn pri" data-act="go">Đường đi an toàn</button></div></article>`;
+  const reachTag=gateTag+(!r.locked&&!r.openNow&&r.wait>0?`<span class="tag o">Nên khởi hành sau ${fmtTime(r.wait)} để tới đúng lúc mở</span>`:r.ok?(r.openNow?'<span class="tag g">Tới kịp khi cửa còn mở</span>':(r.wait>0?`<span class="tag o">Nên khởi hành sau ${fmtTime(r.wait)} để tới đúng lúc mở</span>`:'<span class="tag g">Tới nơi vừa lúc mở cửa</span>')):`<span class="tag r">${E(r.why||'Không tới kịp')}</span>`);
+  return`<article class="card ${r.openNow?'':'late'}" data-slot="${E(r.slot)}" data-title="${E(r.title)}"><div class="ico nd">${sealIco('門',34)}</div><div><b>${E(r.title)}</b><small>${E(r.kind)}${r.country?' · '+E(r.country):''}</small></div><div class="side" style="color:${r.openNow?'var(--jade)':'var(--amber)'}"><b style="color:inherit;font-size:14px">${E(big)}</b><small>${r.openNow?'':'năm '+Math.floor(r.openYear)}</small></div><div class="tags">${reachTag}${r.cgName?`<span class="tag ${r.cgDiff>=2?'r':r.cgDiff>=1?'o':r.cgDiff<=-1?'g':''}">Cấp nền: ${E(r.cgName)}${r.cgDiff!=null?(r.cgDiff>0?' · cao hơn ngươi '+r.cgDiff+' cảnh':r.cgDiff<0?' · thấp hơn ngươi '+(-r.cgDiff)+' cảnh':' · ngang cảnh giới'):''}</span>`:''}${r.danger?`<span class="tag ${r.danger.rank>=2?'r':r.danger.rank>=1?'o':'g'}">${E(r.danger.label||'')}</span>`:''}${r.winSpan!==null?`<span class="tag">Mỗi lần mở ${fmtTime(r.winSpan)}</span>`:''}${r.period?`<span class="tag">Chu kỳ ${fmtTime(r.period)}</span>`:''}${N(r.travel)?`<span class="tag">Đi ${r.est?'khoảng ':''}${fmtTime(r.travel)} · ${r.est?'~':''}${fmtMiles(r.miles)}</span>`:''}${r.block?`<span class="tag o">⚠ ${E(r.block)}</span>`:''}${realmNote(r.slot)}</div><div class="acts"><button class="btn" data-act="view">Xem bản đồ</button><button class="btn pri" data-act="go">Đường đi an toàn</button></div></article>`;
 };
 const STAT_VN0={than_thuc:'thần thức',ngo_tinh:'ngộ tính',dao_tam:'đạo tâm',khi_van:'khí vận',can_cot:'căn cốt',than_phap:'thân pháp'},TERRAIN_VN={di_tich:'Di tích',son_thuy:'Sơn thủy',hoang_da:'Hoang dã'};
 /* tên chỉ số: ưu tiên bảng thuật ngữ của chính game (tn.<khóa>), thiếu thì dùng bảng dự phòng, rồi mới tới khóa thô */
@@ -3032,7 +3132,7 @@ const checkVn=s=>String(s||'').replace(/[a-z_]+/g,m=>STAT_VN[m]||m.replace(/_/g,
 const treasureWaitCard=r=>{
   const state=r.done?'Đã lấy':r.exhausted?'Hết lượt':r.cd>0?`Mở lại sau ${fmtTime(r.cd)}`:'Chưa xuất hiện';
   const col=r.cd>0?'var(--amber)':'var(--mute)';
-  return`<article class="card late" ${r.slot?`data-slot="${E(r.slot)}" data-title="${E(r.title)}"`:''}><div class="ico nd">${sealIco('秘',34)}</div><div><b>${E(r.title)}</b><small>${E(r.placeName||'')}${r.terrain?' · '+E(TERRAIN_VN[r.terrain]||r.terrain.replace(/_/g,' ')):''}</small></div><div class="side" style="color:${col}"><b style="color:inherit;font-size:14px">${E(state)}</b>${r.cd>0?`<small>năm ${Math.floor(nowYear()+r.cd)}</small>`:''}</div><div class="tags">${r.relic?`<span class="tag o">Dị bảo: ${E(r.relic)}</span>`:''}${r.boss?`<span class="tag r">Canh giữ: ${E(r.boss)}</span>`:''}${r.gate?`<span class="tag">Cảnh giới: ${E(cgRangeTen(r.gate[0],r.gate[1]))}</span>`:''}${r.check?`<span class="tag">Cần: ${E(checkVn(r.check))}</span>`:''}${r.chance&&!r.done?`<span class="tag">Khoảng ${F(r.chance*100)}% mỗi lần xuất hiện</span>`:''}${r.cooldown?`<span class="tag">Hồi chiêu ${r.cooldown} năm</span>`:''}${N(r.travel)?`<span class="tag">Đi ${r.est?'khoảng ':''}${fmtTime(r.travel)} · ${r.est?'~':''}${fmtMiles(r.miles)}</span>`:''}</div>${treasureHow(r.id)}${r.slot&&!r.done?'<div class="acts"><button class="btn" data-act="view">Xem bản đồ</button><button class="btn pri" data-act="go">Đường đi an toàn</button></div>':''}</article>`;
+  return`<article class="card late" ${r.slot?`data-slot="${E(r.slot)}" data-title="${E(r.title)}"`:''}><div class="ico nd">${sealIco('秘',34)}</div><div><b>${E(r.title)}</b><small>${E([r.placeName,r.terrain&&(TERRAIN_VN[r.terrain]||r.terrain.replace(/_/g,' '))].filter(Boolean).join(' · '))}</small></div><div class="side" style="color:${col}"><b style="color:inherit;font-size:14px">${E(state)}</b>${r.cd>0?`<small>năm ${Math.floor(nowYear()+r.cd)}</small>`:''}</div><div class="tags">${r.relic?`<span class="tag o">Dị bảo: ${E(r.relic)}</span>`:''}${r.boss?`<span class="tag r">Canh giữ: ${E(r.boss)}</span>`:''}${r.gate?`<span class="tag">Cảnh giới: ${E(cgRangeTen(r.gate[0],r.gate[1]))}</span>`:''}${r.check?`<span class="tag">Cần: ${E(checkVn(r.check))}</span>`:''}${r.chance&&!r.done?`<span class="tag">Khoảng ${F(r.chance*100)}% mỗi lần xuất hiện</span>`:''}${r.cooldown?`<span class="tag">Hồi chiêu ${r.cooldown} năm</span>`:''}${N(r.travel)?`<span class="tag">Đi ${r.est?'khoảng ':''}${fmtTime(r.travel)} · ${r.est?'~':''}${fmtMiles(r.miles)}</span>`:''}</div>${treasureHow(r.id)}${r.slot&&!r.done?'<div class="acts"><button class="btn" data-act="view">Xem bản đồ</button><button class="btn pri" data-act="go">Đường đi an toàn</button></div>':''}</article>`;
 };
 VIEWS.realm=()=>{
   const sub=ui.tabState.realmSub||'bi_canh';
@@ -4430,7 +4530,7 @@ function bcEvents(cg){
       const vals=[];find(ch,vals);if(!vals.length)continue;
       const v=Math.max(...vals);if(v>best){best=v;check=!!ch.check}
     }
-    list.push({id:e.id,ten:T(String(e.ten||e.id)).replace(/\{[^}]*\}/g,'…'),w:(e.weight??1),t,bc:best,check,cd:A(t.tinh_chat).includes('co_duyen'),kv:A(t.tinh_chat).includes('ky_van'),mb:!!e.mat_bi,lim:e.limits||null,rq:e.requires||null});
+    list.push({id:e.id,ten:T(String(e.ten||e.id)).replace(/\{[^}]*\}/g,'…'),w:(e.weight??1),t,bc:best,check,cd:A(t.tinh_chat).includes('co_duyen'),kv:A(t.tinh_chat).includes('ky_van'),mb:!!e.mat_bi,lim:e.limits?{moi_run:limitsOf(e.limits).moi,hoi_chieu_nam:limitsOf(e.limits).cd}:null,rq:e.requires||null});
   }
   _bcEvCache={key,list};return list;
 }
@@ -4822,7 +4922,7 @@ const AutoFarm={
     try{view=typeof g.encounterView==='function'?g.encounterView():null}catch{}
     try{noi=typeof g.noiView==='function'?g.noiView():null}catch{}
     try{block=typeof g.targetHuntBlock==='function'?g.targetHuntBlock():null}catch{}
-    const defInfo=id=>{try{const d=this.encDef(id);if(!d)return null;const tg=d.tags||{};return{kind:d.kind||null,nhom:d.nhom||null,tc:tg.tinh_chat||null,ten:T(d.ten||''),lamMoi:d.lam_moi||null,hoiChieu:d.limits?.hoi_chieu_nam??null}}catch{return null}};
+    const defInfo=id=>{try{const d=this.encDef(id);if(!d)return null;const tg=d.tags||{};return{kind:d.kind||null,nhom:d.nhom||null,tc:tg.tinh_chat||null,ten:T(d.ten||''),lamMoi:d.lam_moi||null,hoiChieu:limitsOf(d.limits).cd??null}}catch{return null}};
     const acts=A(noi?.hoatDong).map(x=>{
       let farm=null,nonFarm=null;
       try{farm=this.isFarmPlaceAct(x);nonFarm=this.isNonFarmEnc(x.id)}catch{}
@@ -8244,7 +8344,7 @@ function visitInfo(id,npc,e){
   return{ok:true};
 }
 function evLimit(d){
-  const r=run(),h=r.history?.[d.id],L=d.limits||{};
+  const r=run(),h=r.history?.[d.id],lq=limitsOf(d.limits),L={moi_run:lq.moi,hoi_chieu_nam:lq.cd};
   if(L.moi_run!==undefined&&(h?.lan??0)>=L.moi_run)return'Đã hết lượt trong kiếp này';
   if(L.hoi_chieu_nam!==undefined&&h&&Number.isFinite(h.namCuoi)){const w=L.hoi_chieu_nam-(r.nam-h.namCuoi);if(w>1e-9)return'Còn đợi '+waitTxt(w)}
   return'';
